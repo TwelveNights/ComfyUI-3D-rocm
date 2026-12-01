@@ -18,19 +18,10 @@
    "flags": {},
    "order": 0,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "image",
-     "locked": null,
      "name": "image",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "COMBO",
      "widget": {
       "name": "image"
@@ -38,16 +29,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "choose file to upload",
-     "locked": null,
      "name": "upload",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "IMAGEUPLOAD",
      "widget": {
       "name": "upload"
@@ -57,19 +40,9 @@
    ],
    "outputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "IMAGE",
-     "locked": null,
      "name": "IMAGE",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "IMAGE",
-     "pos": null,
-     "slot_index": null,
      "links": [
       2,
       7,
@@ -77,19 +50,9 @@
      ]
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "MASK",
-     "locked": null,
      "name": "MASK",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "MASK",
-     "pos": null,
-     "slot_index": null,
      "links": null
     }
    ],
@@ -119,19 +82,10 @@
    "flags": {},
    "order": 1,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "precision",
-     "locked": null,
      "name": "precision",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "COMBO",
      "widget": {
       "name": "precision"
@@ -141,19 +95,9 @@
    ],
    "outputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "model",
-     "locked": null,
      "name": "model",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "TRIPOSG_MODEL",
-     "pos": null,
-     "slot_index": null,
      "links": [
       1
      ]
@@ -183,64 +127,29 @@
    "flags": {},
    "order": 6,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "model",
-     "locked": null,
      "name": "model",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "TRIPOSG_MODEL",
-     "pos": null,
      "link": 1
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "image",
-     "locked": null,
      "name": "image",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "IMAGE",
-     "pos": null,
      "link": 2
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "mask",
-     "locked": null,
      "name": "mask",
-     "nameLocked": null,
-     "removable": null,
      "shape": 7,
      "type": "MASK",
-     "pos": null,
      "link": 3
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "steps",
-     "locked": null,
      "name": "steps",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "INT",
      "widget": {
       "name": "steps"
@@ -248,16 +157,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "guidance",
-     "locked": null,
      "name": "guidance",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "FLOAT",
      "widget": {
       "name": "guidance"
@@ -265,16 +166,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "seed",
-     "locked": null,
      "name": "seed",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "INT",
      "widget": {
       "name": "seed"
@@ -282,16 +175,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "octree_depth",
-     "locked": null,
      "name": "octree_depth",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "INT",
      "widget": {
       "name": "octree_depth"
@@ -299,16 +184,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "attention",
-     "locked": null,
      "name": "attention",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "COMBO",
      "widget": {
       "name": "attention"
@@ -316,16 +193,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "keep_loaded",
-     "locked": null,
      "name": "keep_loaded",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "BOOLEAN",
      "widget": {
       "name": "keep_loaded"
@@ -335,19 +204,9 @@
    ],
    "outputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "MESH",
-     "locked": null,
      "name": "MESH",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "MESH",
-     "pos": null,
-     "slot_index": null,
      "links": [
       4,
       6
@@ -390,34 +249,16 @@
    "flags": {},
    "order": 7,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "mesh",
-     "locked": null,
      "name": "mesh",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "MESH,FILE_3D_GLB,FILE_3D_GLTF,FILE_3D_OBJ,FILE_3D_FBX,FILE_3D_STL,FILE_3D_USDZ,FILE_3D_PLY,FILE_3D_SPLAT,FILE_3D_SPZ,FILE_3D_KSPLAT,FILE_3D_SPLAT_ANY,FILE_3D_POINT_CLOUD_ANY,FILE_3D",
-     "pos": null,
      "link": 4
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "filename_prefix",
-     "locked": null,
      "name": "filename_prefix",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "STRING",
      "widget": {
       "name": "filename_prefix"
@@ -425,16 +266,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "image",
-     "locked": null,
      "name": "image",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "PREVIEW_3D",
      "widget": {
       "name": "image"
@@ -467,19 +300,10 @@
    "flags": {},
    "order": 2,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "views",
-     "locked": null,
      "name": "views",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "INT",
      "widget": {
       "name": "views"
@@ -487,16 +311,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "view_resolution",
-     "locked": null,
      "name": "view_resolution",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "COMBO",
      "widget": {
       "name": "view_resolution"
@@ -504,16 +320,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "texture_size",
-     "locked": null,
      "name": "texture_size",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "COMBO",
      "widget": {
       "name": "texture_size"
@@ -523,19 +331,9 @@
    ],
    "outputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "paint",
-     "locked": null,
      "name": "paint",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "HY3D_PAINT",
-     "pos": null,
-     "slot_index": null,
      "links": [
       5
      ]
@@ -569,79 +367,35 @@
    "flags": {},
    "order": 8,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "paint",
-     "locked": null,
      "name": "paint",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "HY3D_PAINT",
-     "pos": null,
      "link": 5
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "mesh",
-     "locked": null,
      "name": "mesh",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "MESH",
-     "pos": null,
      "link": 6
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "image",
-     "locked": null,
      "name": "image",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "IMAGE",
-     "pos": null,
      "link": 7
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "mask",
-     "locked": null,
      "name": "mask",
-     "nameLocked": null,
-     "removable": null,
      "shape": 7,
      "type": "MASK",
-     "pos": null,
      "link": 8
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "attention",
-     "locked": null,
      "name": "attention",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "COMBO",
      "widget": {
       "name": "attention"
@@ -649,16 +403,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "keep_loaded",
-     "locked": null,
      "name": "keep_loaded",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "BOOLEAN",
      "widget": {
       "name": "keep_loaded"
@@ -668,19 +414,9 @@
    ],
    "outputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "MESH",
-     "locked": null,
      "name": "MESH",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "MESH",
-     "pos": null,
-     "slot_index": null,
      "links": [
       9
      ]
@@ -712,34 +448,16 @@
    "flags": {},
    "order": 9,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "mesh",
-     "locked": null,
      "name": "mesh",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "MESH,FILE_3D_GLB,FILE_3D_GLTF,FILE_3D_OBJ,FILE_3D_FBX,FILE_3D_STL,FILE_3D_USDZ,FILE_3D_PLY,FILE_3D_SPLAT,FILE_3D_SPZ,FILE_3D_KSPLAT,FILE_3D_SPLAT_ANY,FILE_3D_POINT_CLOUD_ANY,FILE_3D",
-     "pos": null,
      "link": 9
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "filename_prefix",
-     "locked": null,
      "name": "filename_prefix",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "STRING",
      "widget": {
       "name": "filename_prefix"
@@ -747,16 +465,8 @@
      "link": null
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "image",
-     "locked": null,
      "name": "image",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "PREVIEW_3D",
      "widget": {
       "name": "image"
@@ -789,19 +499,10 @@
    "flags": {},
    "order": 3,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "bg_removal_name",
-     "locked": null,
      "name": "bg_removal_name",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "COMBO",
      "widget": {
       "name": "bg_removal_name"
@@ -811,19 +512,9 @@
    ],
    "outputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "bg_model",
-     "locked": null,
      "name": "bg_model",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "BACKGROUND_REMOVAL",
-     "pos": null,
-     "slot_index": null,
      "links": [
       10
      ]
@@ -860,54 +551,25 @@
    "flags": {},
    "order": 5,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "bg_removal_model",
-     "locked": null,
      "name": "bg_removal_model",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "BACKGROUND_REMOVAL",
-     "pos": null,
      "link": 10
     },
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "image",
-     "locked": null,
      "name": "image",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "IMAGE",
-     "pos": null,
      "link": 11
     }
    ],
    "outputs": [
     {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
      "localized_name": "mask",
-     "locked": null,
      "name": "mask",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
      "type": "MASK",
-     "pos": null,
-     "slot_index": null,
      "links": [
       3,
       8
@@ -932,7 +594,6 @@
    "flags": {},
    "order": 4,
    "mode": 0,
-   "showAdvanced": null,
    "inputs": [],
    "outputs": [],
    "properties": {},
@@ -1036,9 +697,7 @@
    "IMAGE"
   ]
  ],
- "floatingLinks": null,
  "groups": [],
- "definitions": null,
  "config": {},
  "extra": {
   "ds": {
@@ -1047,8 +706,7 @@
     416,
     110
    ]
-  },
-  "reroutes": null
+  }
  },
  "version": 0.4
 }

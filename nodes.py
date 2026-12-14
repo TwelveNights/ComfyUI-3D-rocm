@@ -124,7 +124,7 @@ def _load_triposg(name, precision):
         else:
             from triposg.pipelines.pipeline_triposg_scribble import TripoSGScribblePipeline as Pipeline
         with torch.random.fork_rng(devices=[]):
-            _cache[key] = Pipeline.from_pretrained(path, torch_dtype=dtype, local_files_only=True)
+            _cache[key] = Pipeline.from_pretrained(path, torch_dtype=dtype, local_files_only=True).to(dtype=dtype)
     return IO.NodeOutput({"pipe": _cache[key], "dtype": dtype})
 
 

@@ -10,21 +10,17 @@ import os
 import time
 
 import comfy.model_management as mm
-import folder_paths
+from comfy.utils import ProgressBar
 import numpy as np
 import torch
 from comfy_api.latest import IO, Types
 from PIL import Image
 
 from .mesh_io import crop_on_white, foreground, pbr_tensors
+from .model_store import model_directory, paint_models
 from .rocm_attention import use_sage_attention
 
 log = logging.getLogger(__name__)
-
-TRIPOSG_DIR = os.path.join(folder_paths.models_dir, "triposg", "TripoSG")
-HY3D_DIR = os.path.join(folder_paths.models_dir, "hunyuan3d")
-REALESRGAN = "RealESRGAN_x4plus.pth"
-REALESRGAN_URL = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
 
 _cache = {}
 
@@ -39,21 +35,55 @@ def backends(mode):
     import torch.nn.functional as F
 
     saved_sdpa, saved_cudnn = F.scaled_dot_product_attention, torch.backends.cudnn.enabled
-    if mode != "pytorch" and not use_sage_attention() and mode == "sage":
-        raise RuntimeError("attention=sage, but SageAttention is not installed: see SageAttention in the "
-                           "ComfyUI-3D-rocm README (sageattention-rocm on AMD GPUs)")
-    if torch.version.hip:
-        torch.backends.cudnn.enabled = True
     try:
+        if mode != "pytorch" and not use_sage_attention() and mode == "sage":
+            raise RuntimeError("attention=sage requires SageAttention. See the ComfyUI-3D-rocm README.")
+        if torch.version.hip:
+            torch.backends.cudnn.enabled = True
         yield
     finally:
         F.scaled_dot_product_attention = saved_sdpa
         torch.backends.cudnn.enabled = saved_cudnn
 
 
-def free_gpu():
-    mm.unload_all_models()
-    mm.soft_empty_cache()
+def check():
+    mm.throw_exception_if_processing_interrupted()
+
+
+def reserve(gib):
+    check()
+    device = mm.get_torch_device()
+    if device.type != "cpu":
+        mm.free_memory(int(gib * 1024**3), device)
+    return device
+
+
+def offload(pipe):
+    pipe.to("cpu")
+    scheduler = getattr(pipe, "scheduler", None)
+    if scheduler is not None:
+        # .to() does not move diffusers scheduler history after a run or interruption.
+        for key, value in vars(scheduler).items():
+            if torch.is_tensor(value):
+                setattr(scheduler, key, value.cpu())
+            elif isinstance(value, list) and any(torch.is_tensor(x) for x in value):
+                setattr(scheduler, key, [x.cpu() if torch.is_tensor(x) else x for x in value])
+
+
+def step_callback(progress):
+    def on_step(pipe, step, timestep, kwargs):
+        check()
+        progress.update(1)
+        return {}
+    return on_step
+
+
+def batch_mask(mask, index):
+    if mask is None or mask.ndim == 2:
+        return mask
+    if not len(mask):
+        raise ValueError("The mask batch is empty")
+    return mask[min(index, len(mask)-1)]
 
 
 def mesh_items(mesh):
@@ -81,16 +111,51 @@ class TripoSGLoader(IO.ComfyNode):
 
     @classmethod
     def execute(cls, precision):
-        from huggingface_hub import snapshot_download
-        from triposg.pipelines.pipeline_triposg import TripoSGPipeline
+        return _load_triposg("TripoSG", precision)
 
-        if not os.path.exists(os.path.join(TRIPOSG_DIR, "model_index.json")):
-            snapshot_download(repo_id="VAST-AI/TripoSG", local_dir=TRIPOSG_DIR)
-        dtype = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}[precision]
-        key = ("triposg", precision)
-        if key not in _cache:
-            _cache[key] = TripoSGPipeline.from_pretrained(TRIPOSG_DIR).to(dtype=dtype)
-        return IO.NodeOutput({"pipe": _cache[key], "dtype": dtype})
+
+def _load_triposg(name, precision):
+    path = model_directory("triposg", name)
+    dtype = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}[precision]
+    key = (name, precision, path)
+    if key not in _cache:
+        if name == "TripoSG":
+            from triposg.pipelines.pipeline_triposg import TripoSGPipeline as Pipeline
+        else:
+            from triposg.pipelines.pipeline_triposg_scribble import TripoSGScribblePipeline as Pipeline
+        with torch.random.fork_rng(devices=[]):
+            _cache[key] = Pipeline.from_pretrained(path, torch_dtype=dtype, local_files_only=True)
+    return IO.NodeOutput({"pipe": _cache[key], "dtype": dtype})
+
+
+def _generate(model, images, steps, seed, attention, keep_loaded, prepare, **kwargs):
+    pipe = model["pipe"]
+    device = reserve(11 if model["dtype"] == torch.float32 else 6)
+    progress = ProgressBar((steps+1)*len(images))
+    meshes = []
+    success = False
+    hook = pipe.vae.decoder.register_forward_pre_hook(lambda *_: check())
+    try:
+        with backends(attention):
+            pipe.to(device)
+            for i, image in enumerate(images):
+                check()
+                output = pipe(image=prepare(image, i), num_inference_steps=steps,
+                              generator=torch.Generator(device=device).manual_seed(seed+i),
+                              callback_on_step_end=step_callback(progress), **kwargs)
+                vertices, faces = output.samples[0]
+                if vertices is None or not len(faces):
+                    raise RuntimeError("TripoSG produced no surface for this input")
+                meshes.append((torch.from_numpy(np.ascontiguousarray(vertices, dtype=np.float32)),
+                               torch.from_numpy(np.ascontiguousarray(faces, dtype=np.int64))))
+                progress.update(1)
+        success = True
+    finally:
+        hook.remove()
+        if not keep_loaded or not success:
+            offload(pipe)
+            mm.soft_empty_cache()
+    return IO.NodeOutput(_pack(meshes))
 
 
 class TripoSGImageToMesh(IO.ComfyNode):
@@ -122,31 +187,53 @@ class TripoSGImageToMesh(IO.ComfyNode):
     @classmethod
     def execute(cls, model, image, steps, guidance, seed, octree_depth, attention="auto", keep_loaded=False,
                 mask=None):
-        pipe = model["pipe"]
-        device = mm.get_torch_device()
-        free_gpu()
-        t0 = time.perf_counter()
-        pipe.to(device)
-        t1 = time.perf_counter()
-        meshes = []
-        try:
-            with backends(attention):
-                for b in range(image.shape[0]):
-                    img, alpha = foreground(image[b], mask[min(b, mask.shape[0] - 1)] if mask is not None else None)
-                    out = pipe(image=crop_on_white(img, alpha), num_inference_steps=steps, guidance_scale=guidance,
-                               generator=torch.Generator(device=device).manual_seed(seed + b),
-                               flash_octree_depth=octree_depth)
-                    v, f = out.samples[0]
-                    if v is None:
-                        raise RuntimeError("TripoSG produced no surface for this image")
-                    meshes.append((torch.from_numpy(np.ascontiguousarray(v, dtype=np.float32)),
-                                   torch.from_numpy(np.ascontiguousarray(f).astype(np.int64))))
-        finally:
-            if not keep_loaded:
-                pipe.to("cpu")
-                mm.soft_empty_cache()
-        log.info("TripoSG: model to GPU %.1f s, %d mesh(es) %.1f s", t1 - t0, len(meshes), time.perf_counter() - t1)
-        return IO.NodeOutput(_pack(meshes))
+        def prepare(img, i):
+            return crop_on_white(*foreground(img, batch_mask(mask, i)))
+
+        return _generate(model, image, steps, seed, attention, keep_loaded, prepare,
+                         guidance_scale=guidance, flash_octree_depth=octree_depth)
+
+
+class TripoSGScribbleLoader(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(node_id="TripoSGScribbleLoaderROCm", display_name="TripoSG Scribble Loader (ROCm)",
+                         category="3d/TripoSG",
+                         inputs=[IO.Combo.Input("precision", options=["fp16", "bf16", "fp32"], default="fp16")],
+                         outputs=[IO.Custom("TRIPOSG_SCRIBBLE").Output(display_name="model")])
+
+    @classmethod
+    def execute(cls, precision):
+        return _load_triposg("TripoSG-scribble", precision)
+
+
+class TripoSGScribbleToMesh(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(node_id="TripoSGScribbleToMeshROCm", display_name="TripoSG Scribble to Mesh (ROCm)",
+                         category="3d/TripoSG", inputs=[
+            IO.Custom("TRIPOSG_SCRIBBLE").Input("model"),
+            IO.Image.Input("sketch"),
+            IO.String.Input("prompt", multiline=True, default="a wooden chair"),
+            IO.Int.Input("seed", default=42, min=0, max=0xFFFFFFFF, control_after_generate=True),
+            IO.Int.Input("steps", default=16, min=1, max=100),
+            IO.Float.Input("prompt_confidence", default=1.0, min=0.0, max=5.0, step=0.05),
+            IO.Float.Input("scribble_confidence", default=0.4, min=0.0, max=5.0, step=0.05),
+            IO.Combo.Input("attention", options=ATTENTION, default="auto", tooltip=ATTENTION_TOOLTIP),
+            IO.Boolean.Input("keep_loaded", default=False),
+        ], outputs=[IO.Mesh.Output()])
+
+    @classmethod
+    def execute(cls, model, sketch, prompt, seed=42, steps=16, prompt_confidence=1., scribble_confidence=0.4,
+                attention="auto", keep_loaded=False):
+        def prepare(img, i):
+            return Image.fromarray(img[..., :3].clamp(0, 1).mul(255).round().byte().cpu().numpy())
+
+        # Upstream's CFG-distilled model uses dense 256^3 extraction to avoid flash decoder boundaries.
+        return _generate(model, sketch, steps, seed, attention, keep_loaded, prepare, prompt=prompt,
+                         guidance_scale=0, use_flash_decoder=False, dense_octree_depth=8, hierarchical_octree_depth=8,
+                         attention_kwargs={"cross_attention_scale": prompt_confidence,
+                                           "cross_attention_2_scale": scribble_confidence})
 
 
 def _pack(meshes):
@@ -159,26 +246,6 @@ def _pack(meshes):
 
 
 # ------------------------------------------------------------------------------------------- Hunyuan3D-2.1 Paint
-
-
-def _download_paint_models():
-    from huggingface_hub import snapshot_download
-
-    paint_dir = os.path.join(HY3D_DIR, "Hunyuan3D-2.1")
-    if not os.path.exists(os.path.join(paint_dir, "hunyuan3d-paintpbr-v2-1", "model_index.json")):
-        # weights and configs only: the repository's Python files are never imported (see multiview_utils)
-        snapshot_download(repo_id="tencent/Hunyuan3D-2.1", allow_patterns=["hunyuan3d-paintpbr-v2-1/*"],
-                          ignore_patterns=["*.py"], local_dir=paint_dir)
-    dino_dir = os.path.join(HY3D_DIR, "dinov2-giant")
-    if not os.path.exists(os.path.join(dino_dir, "config.json")):
-        snapshot_download(repo_id="facebook/dinov2-giant", local_dir=dino_dir,
-                          allow_patterns=["*.json", "*.safetensors", "*.txt"])
-    upscale_dir = folder_paths.get_folder_paths("upscale_models")[0]
-    esrgan = folder_paths.get_full_path("upscale_models", REALESRGAN) or os.path.join(upscale_dir, REALESRGAN)
-    if not os.path.exists(esrgan):
-        os.makedirs(upscale_dir, exist_ok=True)
-        torch.hub.download_url_to_file(REALESRGAN_URL, esrgan)
-    return paint_dir, dino_dir, esrgan
 
 
 class Hunyuan3DPaintLoader(IO.ComfyNode):
@@ -214,7 +281,7 @@ def _paint_pipeline(settings):
         return _cache[key]
     for k in [k for k in _cache if k[0] == "hy3d_paint"]:
         del _cache[k]
-    paint_dir, dino_dir, esrgan = _download_paint_models()
+    paint_dir, dino_dir, esrgan = paint_models()
     from .vendor.hy3dpaint.textureGenPipeline import Hunyuan3DPaintConfig, Hunyuan3DPaintPipeline
 
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "hy3dpaint")
@@ -265,7 +332,7 @@ class Hunyuan3DPaint(IO.ComfyNode):
 
         if mesh.vertices.shape[0] > 1:
             raise ValueError("painting a batch of meshes is not supported: connect one mesh at a time")
-        free_gpu()
+        reserve(11)
         pipe = None
         try:
             with backends(attention):
@@ -287,4 +354,4 @@ class Hunyuan3DPaint(IO.ComfyNode):
         return IO.NodeOutput(result)
 
 
-NODES = [TripoSGLoader, TripoSGImageToMesh, Hunyuan3DPaintLoader, Hunyuan3DPaint]
+NODES = [TripoSGScribbleLoader, TripoSGScribbleToMesh, TripoSGLoader, TripoSGImageToMesh, Hunyuan3DPaintLoader, Hunyuan3DPaint]

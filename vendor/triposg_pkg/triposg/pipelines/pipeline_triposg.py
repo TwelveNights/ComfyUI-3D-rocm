@@ -313,7 +313,9 @@ class TripoSGPipeline(DiffusionPipeline, TransformerDiffusionMixin):
                 bounds=bounds,
                 octree_depth=flash_octree_depth,
             )
-        meshes = [trimesh.Trimesh(mesh_v_f[0].astype(np.float32), mesh_v_f[1]) for mesh_v_f in output]
+        if any(v is None or f is None for v, f in output):
+            raise RuntimeError("TripoSG produced no surface for this input")
+        meshes = [trimesh.Trimesh(v.astype(np.float32), f, process=False) for v, f in output]
         
         # Offload all models
         self.maybe_free_model_hooks()

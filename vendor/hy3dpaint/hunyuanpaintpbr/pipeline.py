@@ -45,6 +45,7 @@ from diffusers.utils import deprecate
 from diffusers.callbacks import MultiPipelineCallbacks, PipelineCallback
 from diffusers.image_processor import PipelineImageInput
 from diffusers.pipelines.stable_diffusion.pipeline_output import StableDiffusionPipelineOutput
+from ..utils.guidance import branch_count, guide, view_scales
 from .unet.modules import UNet2p5DConditionModel
 from .unet.attn_processor import SelfAttnProcessor2_0, RefAttnProcessor2_0, PoseRoPEAttnProcessor2_0
 
@@ -62,7 +63,7 @@ def to_rgb_image(maybe_rgba: Image.Image):
         return maybe_rgba
     elif maybe_rgba.mode == "RGBA":
         rgba = maybe_rgba
-        img = numpy.random.randint(127, 128, size=[rgba.size[1], rgba.size[0], 3], dtype=numpy.uint8)
+        img = numpy.full((rgba.height, rgba.width, 3), 127, dtype=numpy.uint8)
         img = Image.fromarray(img, "RGB")
         img.paste(rgba, mask=rgba.getchannel("A"))
         return img
@@ -299,33 +300,18 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
                 negative_prompt_embeds = torch.zeros_like(prompt_embeds)
 
         if guidance_scale > 1:
+            branches = branch_count(cached_condition.get("guidance_rescale", 0.0))
+            for key in ("ref_latents", "embeds_normal", "embeds_position", "position_maps"):
+                if key in cached_condition:
+                    x = cached_condition[key]
+                    cached_condition[key] = x.repeat(branches, *([1] * (x.dim() - 1)))
             if self.unet.use_ra:
-                cached_condition["ref_latents"] = cached_condition["ref_latents"].repeat(
-                    3, *([1] * (cached_condition["ref_latents"].dim() - 1))
+                cached_condition["ref_scale"] = cached_condition["ref_latents"].new_tensor(
+                    [0.0] + [1.0] * (branches - 1)
                 )
-                cached_condition["ref_scale"] = torch.as_tensor([0.0, 1.0, 1.0]).to(cached_condition["ref_latents"])
-
             if self.unet.use_dino:
-                zero_states = torch.zeros_like(cached_condition["dino_hidden_states"])
-                cached_condition["dino_hidden_states"] = torch.cat(
-                    [zero_states, zero_states, cached_condition["dino_hidden_states"]]
-                )
-
-                del zero_states
-            if "embeds_normal" in cached_condition:
-                cached_condition["embeds_normal"] = cached_condition["embeds_normal"].repeat(
-                    3, *([1] * (cached_condition["embeds_normal"].dim() - 1))
-                )
-
-            if "embeds_position" in cached_condition:
-                cached_condition["embeds_position"] = cached_condition["embeds_position"].repeat(
-                    3, *([1] * (cached_condition["embeds_position"].dim() - 1))
-                )
-
-            if "position_maps" in cached_condition:
-                cached_condition["position_maps"] = cached_condition["position_maps"].repeat(
-                    3, *([1] * (cached_condition["position_maps"].dim() - 1))
-                )
+                states = cached_condition["dino_hidden_states"]
+                cached_condition["dino_hidden_states"] = torch.cat([torch.zeros_like(states)] * (branches - 1) + [states])
 
         images = self.denoise(
             None,
@@ -575,8 +561,8 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
         # Here we concatenate the unconditional and text embeddings into a single batch
         # to avoid doing two forward passes
         if self.do_classifier_free_guidance:
-            # prompt_embeds = torch.cat([negative_prompt_embeds, prompt_embeds])
-            prompt_embeds = torch.cat([negative_prompt_embeds, prompt_embeds, prompt_embeds])
+            branches = branch_count(self.guidance_rescale)
+            prompt_embeds = torch.cat([negative_prompt_embeds] + [prompt_embeds] * (branches - 1))
 
         if ip_adapter_image is not None or ip_adapter_image_embeds is not None:
             image_embeds = self.prepare_ip_adapter_image_embeds(
@@ -624,6 +610,10 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
                 guidance_scale_tensor, embedding_dim=self.unet.config.time_cond_proj_dim
             ).to(device=device, dtype=latents.dtype)
 
+        if self.do_classifier_free_guidance:
+            azimuths = kwargs.get("camera_azims", [0] * kwargs["num_in_batch"])
+            scales = view_scales(latents, azimuths, n_pbr, self.guidance_scale)
+
         # 7. Denoising loop
         num_warmup_steps = len(timesteps) - num_inference_steps * self.scheduler.order
         self._num_timesteps = len(timesteps)
@@ -636,8 +626,7 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
                 latents = rearrange(
                     latents, "(b n_pbr n) c h w -> b n_pbr n c h w", n=kwargs["num_in_batch"], n_pbr=n_pbr
                 )
-                # latent_model_input = torch.cat([latents] * 3) if self.do_classifier_free_guidance else latents
-                latent_model_input = latents.repeat(3, 1, 1, 1, 1, 1) if self.do_classifier_free_guidance else latents
+                latent_model_input = latents.repeat(branches, 1, 1, 1, 1, 1) if self.do_classifier_free_guidance else latents
                 latent_model_input = rearrange(latent_model_input, "b n_pbr n c h w -> (b n_pbr n) c h w")
                 latent_model_input = self.scheduler.scale_model_input(latent_model_input, t)
                 latent_model_input = rearrange(
@@ -659,38 +648,7 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
                 latents = rearrange(latents, "b n_pbr n c h w -> (b n_pbr n) c h w")
                 # perform guidance
                 if self.do_classifier_free_guidance:
-                    # noise_pred_uncond, noise_pred_text = noise_pred.chunk(2)
-                    # noise_pred = noise_pred_uncond + self.guidance_scale * (noise_pred_text - noise_pred_uncond)
-                    noise_pred_uncond, noise_pred_ref, noise_pred_full = noise_pred.chunk(3)
-
-                    if "camera_azims" in kwargs.keys():
-                        camera_azims = kwargs["camera_azims"]
-                    else:
-                        camera_azims = [0] * kwargs["num_in_batch"]
-
-                    def cam_mapping(azim):
-                        if azim < 90 and azim >= 0:
-                            return float(azim) / 90.0 + 1
-                        elif azim >= 90 and azim < 330:
-                            return 2.0
-                        else:
-                            return -float(azim) / 90.0 + 5.0
-
-                    view_scale_tensor = (
-                        torch.from_numpy(np.asarray([cam_mapping(azim) for azim in camera_azims]))
-                        .unsqueeze(0)
-                        .repeat(n_pbr, 1)
-                        .view(-1)
-                        .to(noise_pred_uncond)[:, None, None, None]
-                    )
-                    noise_pred = noise_pred_uncond + self.guidance_scale * view_scale_tensor * (
-                        noise_pred_ref - noise_pred_uncond
-                    )
-                    noise_pred += self.guidance_scale * view_scale_tensor * (noise_pred_full - noise_pred_ref)
-
-                if self.do_classifier_free_guidance and self.guidance_rescale > 0.0:
-                    # Based on 3.4. in https://arxiv.org/pdf/2305.08891.pdf
-                    noise_pred = rescale_noise_cfg(noise_pred, noise_pred_ref, guidance_rescale=self.guidance_rescale)
+                    noise_pred = guide(noise_pred, scales, self.guidance_rescale, rescale_noise_cfg)
 
                 # compute the previous noisy sample x_t -> x_t-1
                 latents = self.scheduler.step(

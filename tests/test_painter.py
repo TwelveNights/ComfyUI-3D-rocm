@@ -127,3 +127,22 @@ class TripoSRTests(unittest.TestCase):
         np.testing.assert_allclose(mesh.center_mass, (np.array([-3, 13, 7]) / 31)*0.87, atol=1e-5)
         with self.assertRaises(ValueError):
             surface(field, 5)
+
+
+class GuidanceTests(unittest.TestCase):
+    def test_equal_guidance_and_reference_rescaling(self):
+        from vendor.hy3dpaint.utils.guidance import branch_count, guide, view_scales
+
+        pred = torch.randn(24, 4, 5, 5)
+        uncond, ref, full = pred.chunk(3)
+        scale = view_scales(pred, [0, 45, 90, 360], 2, 3)
+        torch.testing.assert_close(scale.flatten(), torch.tensor([3., 4.5, 6., 3.] * 2))
+        expected = uncond + scale * (ref - uncond) + scale * (full - ref)
+        self.assertEqual(branch_count(0), 2)
+        torch.testing.assert_close(guide(torch.cat([uncond, full]), scale, 0, None), expected)
+        self.assertEqual(branch_count(0.2), 3)
+        rescale = Mock(return_value=42)
+        self.assertEqual(guide(pred, scale, 0.2, rescale), 42)
+        torch.testing.assert_close(rescale.call_args.args[0], expected)
+        torch.testing.assert_close(rescale.call_args.args[1], ref)
+        self.assertEqual(rescale.call_args.kwargs["guidance_rescale"], 0.2)

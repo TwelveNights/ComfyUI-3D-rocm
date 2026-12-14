@@ -24,6 +24,12 @@ class ForegroundTests(unittest.TestCase):
             torch.testing.assert_close(alpha, mask)
             self.assertEqual(crop_on_white(rgb, alpha, 0).size, (11, 11))
 
+    def test_triposg_symmetric_odd_crop(self):
+        img = torch.rand(12, 15, 3)
+        mask = torch.ones(12, 15)
+        self.assertEqual(crop_on_white(img, mask, symmetric=True).size, (17, 16))
+        self.assertEqual(crop_on_white(img, mask).size, (17, 17))
+
     def test_placeholder_and_empty(self):
         img = torch.ones(8, 8, 3)
         with self.assertRaisesRegex(ValueError, "foreground"):

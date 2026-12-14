@@ -28,7 +28,7 @@ def foreground(image, mask=None):
     return img, alpha
 
 
-def crop_on_white(img, alpha, padding_ratio=0.1):
+def crop_on_white(img, alpha, padding_ratio=0.1, *, symmetric=False):
     """TripoSG's preprocessing: composite on white, crop to the object and pad to a square."""
     rgb = img * alpha[..., None] + (1 - alpha[..., None])
     ys, xs = torch.nonzero(alpha > alpha.amax() * 0.5, as_tuple=True)
@@ -40,7 +40,9 @@ def crop_on_white(img, alpha, padding_ratio=0.1):
     size = max(h, w)
     size += 2 * int(size * padding_ratio)
     pw, ph = (size - w) // 2, (size - h) // 2
-    crop = torch.nn.functional.pad(crop, (pw, size - w - pw, ph, size - h - ph), value=1.0)
+    # TripoSG 1.0.5 used symmetric padding, leaving a one-pixel difference for odd crops.
+    padding = (pw, pw, ph, ph) if symmetric else (pw, size - w - pw, ph, size - h - ph)
+    crop = torch.nn.functional.pad(crop, padding, value=1.0)
     return Image.fromarray((crop.permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8))
 
 

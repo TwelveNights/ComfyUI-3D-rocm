@@ -206,7 +206,7 @@ class TripoSGImageToMesh(IO.ComfyNode):
     @classmethod
     def execute(cls, model, image, steps, guidance, seed, octree_depth, attention="auto", keep_loaded=False, mask=None):
         def prepare(img, i):
-            return crop_on_white(*foreground(img, batch_mask(mask, i)))
+            return crop_on_white(*foreground(img, batch_mask(mask, i)), symmetric=True)
 
         return _generate(
             model,

@@ -130,7 +130,7 @@ class TripoSRTests(unittest.TestCase):
         mesh = trimesh.Trimesh(v, f)
         self.assertTrue(mesh.is_watertight)
         self.assertGreater(mesh.volume, 0)
-        np.testing.assert_allclose(mesh.center_mass, (np.array([-3, 13, 7]) / 31) * 0.87, atol=1e-5)
+        np.testing.assert_allclose(mesh.center_mass, (np.array([3, 13, -7]) / 31) * 0.87, atol=1e-5)
         with self.assertRaises(ValueError):
             surface(field, 5)
 

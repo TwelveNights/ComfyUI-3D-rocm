@@ -31,10 +31,10 @@ def surface(density, threshold):
 
     if not density.min() < threshold < density.max():
         raise ValueError("TripoSR density did not cross the threshold. Try a different threshold or mask.")
-    # skimage returns XYZ in our grid order. TripoSR's viewer applies -90° X then +90° Y.
+    # skimage returns XYZ in our grid order. Map the reference camera (+X) to glTF front (+Z), with +Z up mapped to +Y.
     v, f, _, _ = marching_cubes(density, threshold, gradient_direction="ascent", allow_degenerate=False)
     v = (v / (len(density) - 1) * 2 - 1) * 0.87
-    v = np.stack((-v[:, 1], v[:, 2], -v[:, 0]), axis=1)
+    v = np.stack((v[:, 1], v[:, 2], v[:, 0]), axis=1)
     return torch.from_numpy(v), torch.from_numpy(np.ascontiguousarray(f, dtype=np.int64))
 
 

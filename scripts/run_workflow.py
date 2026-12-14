@@ -1,4 +1,4 @@
-"""Validate and run a flat example on a dedicated local ComfyUI server."""
+"""Validate and run a shipped example on a dedicated local ComfyUI server."""
 
 import argparse
 import json
@@ -9,10 +9,48 @@ from pathlib import Path
 
 
 def to_prompt(graph, schema):
+    """Expand the shipped Hunyuan 2.1 subgraph, using the saved inner widget defaults."""
+    from copy import deepcopy
+
+    graph = deepcopy(graph)
+    groups = {g["id"]: g for g in graph.get("definitions", {}).get("subgraphs", [])}
+    for instance in list(graph["nodes"]):
+        if instance["type"] not in groups:
+            continue
+        sub = groups[instance["type"]]
+        graph["nodes"].remove(instance)
+        prefix = str(instance["id"]) + ":"
+        upstream = {l[4]: l[1:3] for l in graph["links"] if l[3] == instance["id"]}
+        for child in sub["nodes"]:
+            child["id"] = prefix + str(child["id"])
+            for port in child["inputs"]:
+                if port.get("link") is not None:
+                    port["link"] = prefix + str(port["link"])
+            graph["nodes"].append(child)
+        for edge in sub["links"]:
+            src, slot = edge["origin_id"], edge["origin_slot"]
+            dst = edge["target_id"]
+            if dst < 0:
+                for l in graph["links"]:
+                    if l[1] == instance["id"] and l[2] == edge["target_slot"]:
+                        l[1:3] = [prefix + str(src), slot]
+                continue
+            if src < 0 and slot not in upstream:
+                # Exposed widgets have identical saved values on the inner nodes.
+                port = next(n for n in sub["nodes"] if n["id"] == prefix + str(dst))["inputs"][edge["target_slot"]]
+                port["link"] = None
+                continue
+            origin = upstream[slot] if src < 0 else [prefix + str(src), slot]
+            graph["links"].append(
+                [prefix + str(edge["id"]), *origin, prefix + str(dst), edge["target_slot"], edge["type"]]
+            )
+
     links = {i: (a, sa, b, sb, t) for i, a, sa, b, sb, t in graph["links"]}
     prompt = {}
     for node in graph["nodes"]:
         kind = node["type"]
+        if kind in ("MarkdownNote", "Note"):
+            continue
         definition = schema[kind]["input"]
         args = {}
         values = iter(node.get("widgets_values", []))
@@ -47,6 +85,7 @@ def to_prompt(graph, schema):
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8188)
+    parser.add_argument("--image", help="Override the file name for single-image workflows")
     parser.add_argument("files", nargs="+", type=Path)
     args = parser.parse_args()
 
@@ -64,6 +103,11 @@ def run():
         print(file, flush=True)
         try:
             graph = json.loads(file.read_text(encoding="utf8"))
+            if args.image:
+                images = [n for n in graph["nodes"] if n["type"] == "LoadImage"]
+                if len(images) != 1:
+                    raise ValueError("--image requires a single input workflow")
+                images[0]["widgets_values"][0] = args.image
             start = time.perf_counter()
             submission = request("prompt", {"prompt": to_prompt(graph, schema)})
             uid = submission["prompt_id"]

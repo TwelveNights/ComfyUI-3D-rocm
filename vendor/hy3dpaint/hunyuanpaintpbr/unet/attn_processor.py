@@ -15,6 +15,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from ...utils.attention_utils import split_value_sdpa
 from typing import Optional, Dict, Tuple, Union, Literal, List, Callable
 from einops import rearrange
 from diffusers.utils import deprecate
@@ -541,23 +542,7 @@ class AttnCore:
         if apply_rope_fn is not None:
             query, key = apply_rope_fn(query, key, head_dim, **kwargs)
 
-        # Compute attention
-        if value.shape[-1] != query.shape[-1] and value.shape[-1] % query.shape[-1] == 0:
-            # Values wider than the queries (several materials packed together): fused attention kernels need equal
-            # head dims and the fallback materializes the whole score matrix. The attention weights do not depend
-            # on the values, so attending each slice separately and concatenating is exact.
-            hidden_states = torch.cat(
-                [
-                    F.scaled_dot_product_attention(query, key, v, attn_mask=attention_mask, dropout_p=0.0, is_causal=False)
-                    for v in value.split(query.shape[-1], dim=-1)
-                ],
-                dim=-1,
-            )
-        else:
-            hidden_states = F.scaled_dot_product_attention(
-                query, key, value, attn_mask=attention_mask, dropout_p=0.0, is_causal=False
-            )
-
+        hidden_states = split_value_sdpa(query, key, value, attention_mask)
         return hidden_states, residual, input_ndim, shape_info, batch_size, attn.heads, head_dim
 
 

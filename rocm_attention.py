@@ -13,19 +13,32 @@ import torch.nn.functional as F
 def use_sage_attention() -> bool:
     try:
         from sageattention import sageattn
-    except ImportError:
+    except (ImportError, OSError):
         return False
     if getattr(F.scaled_dot_product_attention, "_sage", False):
         return True
     sdpa = F.scaled_dot_product_attention
 
+    def eligible(q, k, v, mask, dropout, causal, kwargs):
+        return (
+            q.is_cuda
+            and mask is None
+            and not causal
+            and not dropout
+            and not kwargs.keys() - {"scale"}
+            and q.dtype in (torch.float16, torch.bfloat16)
+            and q.dim() == 4
+            and q.shape[-1] in (64, 128)
+            and v.shape[-1] == q.shape[-1]
+            and q.shape[-2] >= 128
+        )
+
     def scaled_dot_product_attention(q, k, v, attn_mask=None, dropout_p=0.0, is_causal=False, scale=None, **kwargs):
-        if (attn_mask is None and not is_causal and dropout_p == 0.0 and not kwargs
-                and q.dtype in (torch.float16, torch.bfloat16) and q.dim() == 4 and q.shape[-1] in (64, 128)
-                and v.shape[-1] == q.shape[-1] and q.shape[-2] >= 128):
+        if eligible(q, k, v, attn_mask, dropout_p, is_causal, kwargs):
             return sageattn(q, k, v, tensor_layout="HND", is_causal=False, sm_scale=scale)
         return sdpa(q, k, v, attn_mask=attn_mask, dropout_p=dropout_p, is_causal=is_causal, scale=scale, **kwargs)
 
+    scaled_dot_product_attention._sage_eligible = eligible
     scaled_dot_product_attention._sage = True
     F.scaled_dot_product_attention = scaled_dot_product_attention
     return True

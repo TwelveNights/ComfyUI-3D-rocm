@@ -118,13 +118,13 @@ class TripoSRTests(unittest.TestCase):
         import trimesh
         from vendor.triposr import surface
 
-        grid = np.indices((32,)*3)
+        grid = np.indices((32,) * 3)
         field = 1 - np.linalg.norm(grid - np.array([12, 17, 22])[:, None, None, None], axis=0) / 8
         v, f = surface(field, 0.25)
         mesh = trimesh.Trimesh(v, f)
         self.assertTrue(mesh.is_watertight)
         self.assertGreater(mesh.volume, 0)
-        np.testing.assert_allclose(mesh.center_mass, (np.array([-3, 13, 7]) / 31)*0.87, atol=1e-5)
+        np.testing.assert_allclose(mesh.center_mass, (np.array([-3, 13, 7]) / 31) * 0.87, atol=1e-5)
         with self.assertRaises(ValueError):
             surface(field, 5)
 
@@ -136,7 +136,7 @@ class GuidanceTests(unittest.TestCase):
         pred = torch.randn(24, 4, 5, 5)
         uncond, ref, full = pred.chunk(3)
         scale = view_scales(pred, [0, 45, 90, 360], 2, 3)
-        torch.testing.assert_close(scale.flatten(), torch.tensor([3., 4.5, 6., 3.] * 2))
+        torch.testing.assert_close(scale.flatten(), torch.tensor([3.0, 4.5, 6.0, 3.0] * 2))
         expected = uncond + scale * (ref - uncond) + scale * (full - ref)
         self.assertEqual(branch_count(0), 2)
         torch.testing.assert_close(guide(torch.cat([uncond, full]), scale, 0, None), expected)
@@ -146,3 +146,19 @@ class GuidanceTests(unittest.TestCase):
         torch.testing.assert_close(rescale.call_args.args[0], expected)
         torch.testing.assert_close(rescale.call_args.args[1], ref)
         self.assertEqual(rescale.call_args.kwargs["guidance_rescale"], 0.2)
+
+
+class AttentionTests(unittest.TestCase):
+    def test_bounded_math_attention(self):
+        from unittest.mock import patch
+        from vendor.hy3dpaint.utils import attention_utils as a
+
+        q = torch.randn(2, 2, 9, 4)
+        k = torch.randn(2, 2, 7, 4)
+        v = torch.randn(2, 2, 7, 8)
+        with patch.object(a, "_MAX_SCORES", 60):
+            for mask in (None, torch.randn(1, 1, 1, 7), torch.rand(9, 7) > 0.4):
+                expected = torch.nn.functional.scaled_dot_product_attention(q, k, v, mask, scale=0.33)
+                torch.testing.assert_close(a.split_value_sdpa(q, k, v, mask, scale=0.33), expected)
+            expected = torch.nn.functional.scaled_dot_product_attention(q, k, v, is_causal=True)
+            torch.testing.assert_close(a.split_value_sdpa(q, k, v, is_causal=True), expected)

@@ -1,8 +1,8 @@
 {
  "id": "f18e4eda-3212-5e85-826f-6964ecfb752d",
  "revision": 0,
- "last_node_id": 40,
- "last_link_id": 70,
+ "last_node_id": 41,
+ "last_link_id": 71,
  "nodes": [
   {
    "id": 1,
@@ -1437,7 +1437,7 @@
      "slot_index": 0,
      "links": [
       60,
-      65
+      66
      ]
     },
     {
@@ -1615,7 +1615,7 @@
      "type": "VOXEL",
      "slot_index": 0,
      "links": [
-      64
+      65
      ]
     }
    ],
@@ -1627,14 +1627,14 @@
   },
   {
    "id": 35,
-   "type": "DecimateMesh",
+   "type": "RemeshMesh",
    "pos": [
     2880,
     230
    ],
    "size": [
     305,
-    150
+    398
    ],
    "flags": {},
    "order": 34,
@@ -1657,24 +1657,32 @@
     }
    ],
    "properties": {
-    "Node name for S&R": "DecimateMesh",
+    "Node name for S&R": "RemeshMesh",
     "cnr_id": "comfy-core"
    },
    "widgets_values": [
-    100000,
-    "midpoint"
+    384,
+    "solid",
+    20,
+    false,
+    1,
+    0,
+    false,
+    5,
+    0.01,
+    20000000
    ]
   },
   {
    "id": 36,
-   "type": "MeshSmoothNormals",
+   "type": "DecimateMesh",
    "pos": [
-    2880,
-    470
+    3235,
+    230
    ],
    "size": [
     305,
-    119
+    150
    ],
    "flags": {},
    "order": 35,
@@ -1697,23 +1705,24 @@
     }
    ],
    "properties": {
-    "Node name for S&R": "MeshSmoothNormals",
+    "Node name for S&R": "DecimateMesh",
     "cnr_id": "comfy-core"
    },
    "widgets_values": [
-    180
+    100000,
+    "midpoint"
    ]
   },
   {
    "id": 37,
-   "type": "UnwrapMesh",
+   "type": "MeshSmoothNormals",
    "pos": [
     3235,
-    230
+    470
    ],
    "size": [
     305,
-    212
+    119
    ],
    "flags": {},
    "order": 36,
@@ -1731,8 +1740,47 @@
      "type": "MESH",
      "slot_index": 0,
      "links": [
-      63,
-      66
+      63
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "MeshSmoothNormals",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    180
+   ]
+  },
+  {
+   "id": 38,
+   "type": "UnwrapMesh",
+   "pos": [
+    3590,
+    230
+   ],
+   "size": [
+    305,
+    212
+   ],
+   "flags": {},
+   "order": 37,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "link": 63
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "slot_index": 0,
+     "links": [
+      64,
+      67
      ]
     }
    ],
@@ -1748,10 +1796,10 @@
    ]
   },
   {
-   "id": 38,
+   "id": 39,
    "type": "BakeTextureFromVoxel",
    "pos": [
-    3235,
+    3590,
     640
    ],
    "size": [
@@ -1759,23 +1807,23 @@
     167
    ],
    "flags": {},
-   "order": 37,
+   "order": 38,
    "mode": 0,
    "inputs": [
     {
      "name": "mesh",
      "type": "MESH",
-     "link": 63
+     "link": 64
     },
     {
      "name": "voxel_colors",
      "type": "VOXEL",
-     "link": 64
+     "link": 65
     },
     {
      "name": "reference_mesh",
      "type": "MESH",
-     "link": 65
+     "link": 66
     }
    ],
    "outputs": [
@@ -1784,7 +1832,7 @@
      "type": "IMAGE",
      "slot_index": 0,
      "links": [
-      67
+      68
      ]
     },
     {
@@ -1792,7 +1840,7 @@
      "type": "IMAGE",
      "slot_index": 1,
      "links": [
-      68
+      69
      ]
     },
     {
@@ -1800,7 +1848,7 @@
      "type": "IMAGE",
      "slot_index": 2,
      "links": [
-      69
+      70
      ]
     }
    ],
@@ -1813,10 +1861,10 @@
    ]
   },
   {
-   "id": 39,
+   "id": 40,
    "type": "ApplyTextureToMesh",
    "pos": [
-    3590,
+    3945,
     450
    ],
    "size": [
@@ -1824,28 +1872,28 @@
     208
    ],
    "flags": {},
-   "order": 38,
+   "order": 39,
    "mode": 0,
    "inputs": [
     {
      "name": "mesh",
      "type": "MESH",
-     "link": 66
+     "link": 67
     },
     {
      "name": "base_color",
      "type": "IMAGE",
-     "link": 67
+     "link": 68
     },
     {
      "name": "metallic",
      "type": "IMAGE",
-     "link": 68
+     "link": 69
     },
     {
      "name": "roughness",
      "type": "IMAGE",
-     "link": 69
+     "link": 70
     },
     {
      "name": "occlusion",
@@ -1864,7 +1912,7 @@
      "type": "MESH",
      "slot_index": 0,
      "links": [
-      70
+      71
      ]
     }
    ],
@@ -1875,10 +1923,10 @@
    "widgets_values": []
   },
   {
-   "id": 40,
+   "id": 41,
    "type": "SaveGLB",
    "pos": [
-    3945,
+    4300,
     360
    ],
    "size": [
@@ -1886,13 +1934,13 @@
     440
    ],
    "flags": {},
-   "order": 39,
+   "order": 40,
    "mode": 0,
    "inputs": [
     {
      "name": "mesh",
      "type": "MESH",
-     "link": 70
+     "link": 71
     }
    ],
    "outputs": [],
@@ -2413,57 +2461,65 @@
   ],
   [
    64,
+   38,
+   0,
+   39,
+   0,
+   "MESH"
+  ],
+  [
+   65,
    34,
    0,
-   38,
+   39,
    1,
    "VOXEL"
   ],
   [
-   65,
+   66,
    31,
    0,
-   38,
-   2,
-   "MESH"
-  ],
-  [
-   66,
-   37,
-   0,
    39,
-   0,
+   2,
    "MESH"
   ],
   [
    67,
    38,
    0,
-   39,
-   1,
-   "IMAGE"
+   40,
+   0,
+   "MESH"
   ],
   [
    68,
-   38,
-   1,
    39,
-   2,
+   0,
+   40,
+   1,
    "IMAGE"
   ],
   [
    69,
-   38,
-   2,
    39,
-   3,
+   1,
+   40,
+   2,
    "IMAGE"
   ],
   [
    70,
    39,
-   0,
+   2,
    40,
+   3,
+   "IMAGE"
+  ],
+  [
+   71,
+   40,
+   0,
+   41,
    0,
    "MESH"
   ]

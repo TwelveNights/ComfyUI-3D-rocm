@@ -20,7 +20,7 @@ def to_prompt(graph, schema):
         sub = groups[instance["type"]]
         graph["nodes"].remove(instance)
         prefix = str(instance["id"]) + ":"
-        upstream = {l[4]: l[1:3] for l in graph["links"] if l[3] == instance["id"]}
+        upstream = {link[4]: link[1:3] for link in graph["links"] if link[3] == instance["id"]}
         for child in sub["nodes"]:
             child["id"] = prefix + str(child["id"])
             for port in child["inputs"]:
@@ -31,9 +31,9 @@ def to_prompt(graph, schema):
             src, slot = edge["origin_id"], edge["origin_slot"]
             dst = edge["target_id"]
             if dst < 0:
-                for l in graph["links"]:
-                    if l[1] == instance["id"] and l[2] == edge["target_slot"]:
-                        l[1:3] = [prefix + str(src), slot]
+                for link in graph["links"]:
+                    if link[1] == instance["id"] and link[2] == edge["target_slot"]:
+                        link[1:3] = [prefix + str(src), slot]
                 continue
             if src < 0 and slot not in upstream:
                 # Exposed widgets have identical saved values on the inner nodes.
@@ -74,6 +74,10 @@ def to_prompt(graph, schema):
                     value = next(values, None)
                     if value is not None:
                         args[name] = value
+                        if typ == "COMFY_DYNAMICCOMBO_V3":
+                            option = next(o for o in props["options"] if o["key"] == value)
+                            for subname in option["inputs"].get("required", {}):
+                                args[f"{name}.{subname}"] = next(values)
                         if props.get("control_after_generate"):
                             next(values)
                 if section == "required" and name not in args:

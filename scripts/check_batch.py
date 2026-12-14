@@ -2,9 +2,12 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from benchmark import limit_allocator, load_pack
+# Portable Python's ._pth can exclude the executing script directory.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from benchmark import limit_allocator, load_pack  # noqa: E402
 import numpy as np
 import torch
 import trimesh

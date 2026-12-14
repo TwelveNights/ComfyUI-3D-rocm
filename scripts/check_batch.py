@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from benchmark import load_pack
+from benchmark import limit_allocator, load_pack
 import numpy as np
 import torch
 import trimesh
@@ -21,6 +21,7 @@ def run():
     parser.add_argument("--resolution", type=int, choices=(512, 768), default=512)
     parser.add_argument("--target-faces", type=int, default=20000)
     parser.add_argument("--downsample", action="store_true")
+    parser.add_argument("--allocator-gib", type=float, help="Standalone PyTorch allocator cap in GiB")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--attention", choices=("auto", "pytorch", "sage"), default="pytorch")
     parser.add_argument("images", nargs="+", type=Path)
@@ -43,6 +44,7 @@ def run():
     rgba = torch.stack(pixels).float() / 255
     image, mask = rgba[..., :3], 1 - rgba[..., 3]
     device = n.mm.get_torch_device()
+    limit_allocator(device, args.allocator_gib)
     torch.cuda.reset_peak_memory_stats(device)
     before = torch.cuda.memory_allocated(device)
     rng = torch.cuda.get_rng_state(device)
@@ -55,6 +57,12 @@ def run():
         config, mesh, image, attention=args.attention, mask=mask, seed=args.seed, staged=True, tile_size=256
     ).result[0]
     torch.cuda.synchronize(device)
+    models = n._paint_pipeline(config).models
+    mv = models["multiview_model"]
+    for module in (sr, models["super_model"].model, mv.dino_v2, mv.pipeline.vae, mv.pipeline.unet):
+        assert all(t.device.type == "cpu" for t in module.parameters()), type(module)
+        assert all(t.device.type == "cpu" for t in module.buffers()), type(module)
+    assert torch.equal(rng, torch.cuda.get_rng_state(device)), "Unexpected change to device RNG"
     print(
         json.dumps(
             dict(

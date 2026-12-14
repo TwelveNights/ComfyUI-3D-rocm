@@ -33,6 +33,18 @@ def load_pack(repo, comfy, cpu):
     return pack.nodes
 
 
+def limit_allocator(device, gib):
+    """Limit only this standalone process. Device and driver allocations remain outside the cap."""
+    if gib is None:
+        return
+    if device.type != "cuda":
+        raise ValueError("--allocator-gib requires a GPU")
+    fraction = gib * 1024**3 / torch.cuda.get_device_properties(device).total_memory
+    if not 0 < fraction <= 1:
+        raise ValueError("Requested allocator limit is outside the device capacity")
+    torch.cuda.set_per_process_memory_fraction(fraction, device)
+
+
 def instrument(clock):
     """For isolated benchmark processes only. Synchronize once per measured stage."""
     from rocm3d.vendor.hy3dpaint import textureGenPipeline as pipeline
@@ -76,9 +88,9 @@ def run():
     parser.add_argument("--repeats", default=3, type=int)
     parser.add_argument("--attention", choices=["auto", "sage", "pytorch"], default="auto")
     parser.add_argument("--precision", default="fp16", choices=["fp16", "bf16", "fp32"])
-    parser.add_argument("--size", default=2048, type=int)
-    parser.add_argument("--resolution", default=512, type=int)
-    parser.add_argument("--views", default=6, type=int)
+    parser.add_argument("--size", default=2048, type=int, choices=[1024, 2048, 4096])
+    parser.add_argument("--resolution", default=512, type=int, choices=[512, 768])
+    parser.add_argument("--views", default=6, type=int, choices=range(6, 10))
     parser.add_argument("--seed", default=42, type=int)
     parser.add_argument("--shape", choices=["triposg", "scribble", "triposr", "step1x"], default="triposg")
     parser.add_argument("--prompt", default="a chair")
@@ -86,19 +98,33 @@ def run():
     parser.add_argument("--staged", action="store_true")
     parser.add_argument("--profile", action="store_true", help="Synchronize stages separately. Adds timing overhead.")
     parser.add_argument("--cpu", action="store_true")
+    parser.add_argument("--allocator-gib", type=float, help="Standalone PyTorch allocator cap in GiB")
     parser.add_argument("images", nargs="+", type=Path)
     args = parser.parse_args()
+    if args.profile and args.shape_only:
+        parser.error("--profile measures painting stages, omit --shape-only")
+    if args.repeats < 1:
+        parser.error("--repeats must be positive")
+    if len({path.stem for path in args.images}) != len(args.images):
+        parser.error("Use unique input stems so GLBs do not overwrite one another")
     n = load_pack(args.repo, args.comfy, args.cpu)
     if args.models:
         import folder_paths
 
         for key in ("triposg", "triposr", "step1x", "hunyuan3d", "upscale_models"):
             folder_paths.add_model_folder_path(key, str(args.models.resolve() / key), is_default=True)
+        # Release 1.0.5 held the two paths in module globals.
+        if hasattr(n, "TRIPOSG_DIR"):
+            for key, subpath in (("TRIPOSG_DIR", "triposg/TripoSG"), ("HY3D_DIR", "hunyuan3d")):
+                root = args.models.resolve() / subpath
+                if root.is_dir():
+                    setattr(n, key, str(root))
     from comfy_extras.nodes_save_3d import mesh_item_to_glb_bytes
     import comfyui_version
 
     args.out.mkdir(parents=True, exist_ok=True)
     device = n.mm.get_torch_device()
+    limit_allocator(device, args.allocator_gib)
 
     def clock():
         if device.type == "cuda":
@@ -168,10 +194,10 @@ def run():
                     cold=(i == 0 and file == args.images[0]),
                     stages_s=stages,
                     shape_s=t1 - t0,
-                    paint_s=t2 - t1,
+                    paint_s=0 if args.shape_only else t2 - t1,
                     export_s=t3 - t2,
                     shape_peak=shape_peak,
-                    paint_peak=paint_peak,
+                    paint_peak=None if args.shape_only else paint_peak,
                     total_s=t3 - t0,
                     vertices=mesh.vertices.shape[1],
                     faces=mesh.faces.shape[1],

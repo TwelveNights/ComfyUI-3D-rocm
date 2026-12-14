@@ -7,7 +7,6 @@ so ComfyUI's own nodes do background removal, Hunyuan3D-2.1 shape generation, de
 import contextlib
 import logging
 import os
-import tempfile
 import time
 
 import comfy.model_management as mm
@@ -17,6 +16,7 @@ import torch
 from comfy_api.latest import IO, Types
 from PIL import Image
 
+from .mesh_io import crop_on_white, foreground, pbr_tensors
 from .rocm_attention import use_sage_attention
 
 log = logging.getLogger(__name__)
@@ -54,42 +54,6 @@ def backends(mode):
 def free_gpu():
     mm.unload_all_models()
     mm.soft_empty_cache()
-
-
-def foreground(image, mask=None):
-    """(H, W, 3) image and alpha in [0, 1]: the given mask, else everything that differs from the corner color."""
-    img = image.float().clamp(0, 1)
-    if mask is not None and mask.max() - mask.min() < 0.5:  # LoadImage's mask of an image without alpha
-        mask = None
-    if mask is not None:
-        alpha = mask.float()
-        if alpha.shape != img.shape[:2]:
-            alpha = torch.nn.functional.interpolate(alpha[None, None], size=img.shape[:2], mode="bilinear")[0, 0]
-        if alpha.mean() > 0.5 and alpha[0, 0] > 0.5:  # ComfyUI masks are often "1 = background"
-            alpha = 1.0 - alpha
-    else:
-        corners = torch.stack([img[0, 0], img[0, -1], img[-1, 0], img[-1, -1]]).median(0).values
-        alpha = ((img - corners).abs().amax(-1) > 0.06).float()
-    if alpha.max() <= 0:
-        raise ValueError("no foreground found in the image; connect a mask (e.g. from Remove Background)")
-    return img, alpha.clamp(0, 1)
-
-
-def crop_on_white(img, alpha, padding_ratio=0.1):
-    """TripoSG's preprocessing: composite on white, crop to the object and pad to a square."""
-    rgb = img * alpha[..., None] + (1 - alpha[..., None])
-    ys, xs = torch.nonzero(alpha > 0.5, as_tuple=True)
-    y0, y1, x0, x1 = int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
-    crop = rgb[y0:y1, x0:x1].permute(2, 0, 1)
-    h, w = crop.shape[1:]
-    if w > h:
-        pw = int(w * padding_ratio)
-        ph = int(pw + (w - h) / 2)
-    else:
-        ph = int(h * padding_ratio)
-        pw = int(ph + (h - w) / 2)
-    crop = torch.nn.functional.pad(crop, (pw, pw, ph, ph), value=1.0)
-    return Image.fromarray((crop.permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8))
 
 
 def mesh_items(mesh):
@@ -231,13 +195,17 @@ class Hunyuan3DPaintLoader(IO.ComfyNode):
                 IO.Combo.Input("view_resolution", options=["512", "768"], default="512"),
                 IO.Combo.Input("texture_size", options=["1024", "2048", "4096"], default="2048",
                                tooltip="Size of the baked texture maps (upstream: 4096)"),
+                IO.Boolean.Input("downsample", optional=True, default=False, tooltip="Halve exported dimensions"),
+                IO.Int.Input("target_faces", optional=True, default=40000, min=0, max=2000000,
+                             tooltip="Decimate before UV unwrapping. Zero keeps the original faces."),
             ],
             outputs=[IO.Custom("HY3D_PAINT").Output(display_name="paint")],
         )
 
     @classmethod
-    def execute(cls, views, view_resolution, texture_size):
-        return IO.NodeOutput({"views": views, "resolution": int(view_resolution), "texture_size": int(texture_size)})
+    def execute(cls, views, view_resolution, texture_size, downsample=False, target_faces=40000):
+        return IO.NodeOutput({"views": views, "resolution": int(view_resolution), "texture_size": int(texture_size),
+                              "downsample": downsample, "target_faces": target_faces})
 
 
 def _paint_pipeline(settings):
@@ -309,47 +277,14 @@ class Hunyuan3DPaint(IO.ComfyNode):
                 img, alpha = foreground(image[0], mask[0] if mask is not None else None)
                 rgba = torch.cat([img, alpha[..., None]], -1)
                 ref = Image.fromarray((rgba.cpu().numpy() * 255).round().astype(np.uint8), "RGBA")
-                # ignore_cleanup_errors: on Windows a file still held open would otherwise hide the real error
-                with tempfile.TemporaryDirectory(prefix="hy3d_paint_", ignore_cleanup_errors=True) as tmp:
-                    trimesh.Trimesh(v, f, process=False).export(os.path.join(tmp, "mesh.glb"))
-                    out = pipe(mesh_path=os.path.join(tmp, "mesh.glb"), image_path=ref,
-                               output_mesh_path=os.path.join(tmp, "textured.obj"), save_glb=False)
-                    result = _load_textured(out)
+                out, color, material = pipe(trimesh.Trimesh(v, f), ref, target_faces=paint.get("target_faces", 40000))
+                result = Types.MESH(**pbr_tensors(out, color, material, paint.get("downsample", False)))
                 log.info("Hunyuan3D-2.1 Paint: load %.1f s, paint %.1f s", t1 - t0, time.perf_counter() - t1)
         finally:
             if pipe is not None and not keep_loaded:
                 _paint_to(pipe, "cpu")
                 mm.soft_empty_cache()
         return IO.NodeOutput(result)
-
-
-def _load_textured(obj_path):
-    """The painter's OBJ + maps -> MESH with glTF-convention UVs, base color and metallic-roughness textures."""
-    import trimesh
-
-    base = os.path.splitext(obj_path)[0]
-    tm = trimesh.load(obj_path, process=False, force="mesh")
-    uv = np.asarray(tm.visual.uv, dtype=np.float32).copy()
-    uv[:, 1] = 1.0 - uv[:, 1]  # OBJ (origin bottom-left) -> glTF (origin top-left)
-
-    def img(path, mode="RGB"):
-        return np.asarray(Image.open(path).convert(mode), dtype=np.float32) / 255.0 if os.path.exists(path) else None
-
-    color = img(base + ".jpg")
-    metallic, roughness = img(base + "_metallic.jpg", "L"), img(base + "_roughness.jpg", "L")
-    mr = None
-    if metallic is not None or roughness is not None:
-        shape = (metallic if metallic is not None else roughness).shape
-        r = roughness if roughness is not None else np.ones(shape, np.float32)
-        m = metallic if metallic is not None else np.zeros(shape, np.float32)
-        mr = torch.from_numpy(np.stack([np.zeros_like(r), r, m], -1))[None]
-    return Types.MESH(
-        vertices=torch.from_numpy(np.asarray(tm.vertices, np.float32))[None],
-        faces=torch.from_numpy(np.asarray(tm.faces, np.int64))[None],
-        uvs=torch.from_numpy(uv)[None],
-        texture=torch.from_numpy(color)[None] if color is not None else None,
-        metallic_roughness=mr,
-    )
 
 
 NODES = [TripoSGLoader, TripoSGImageToMesh, Hunyuan3DPaintLoader, Hunyuan3DPaint]

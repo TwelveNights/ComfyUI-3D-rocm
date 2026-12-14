@@ -6,8 +6,7 @@ omegaconf
 jaxtyping
 typeguard
 scikit-image
-trimesh
-pymeshlab
+trimesh>=4.4
 xatlas
 opencv-python-headless
 spandrel

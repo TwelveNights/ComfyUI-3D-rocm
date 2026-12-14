@@ -680,7 +680,7 @@ class MeshRender:
             scale_factor: Scaling factor for mesh normalization
             auto_center: Whether to automatically center and scale the mesh
         """
-        self.vtx_pos = torch.from_numpy(vtx_pos).to(self.device)
+        self.vtx_pos = torch.from_numpy(vtx_pos).to(self.device, copy=True)
         self.pos_idx = torch.from_numpy(pos_idx).to(self.device)
 
         # 确保顶点位置是float32类型
@@ -692,7 +692,7 @@ class MeshRender:
             self.pos_idx = self.pos_idx.to(torch.int32)
 
         if (vtx_uv is not None) and (uv_idx is not None):
-            self.vtx_uv = torch.from_numpy(vtx_uv).to(self.device)
+            self.vtx_uv = torch.from_numpy(vtx_uv).to(self.device, copy=True)
             self.uv_idx = torch.from_numpy(uv_idx).to(self.device)
 
             # 确保UV坐标是float32类型
@@ -832,9 +832,9 @@ class MeshRender:
         Returns:
             Tuple of (vertex_positions, face_indices, uv_coordinates, uv_indices)
         """
-        vtx_pos = self.vtx_pos.cpu().numpy()
+        vtx_pos = self.vtx_pos.cpu().numpy().copy()
         pos_idx = self.pos_idx.cpu().numpy()
-        vtx_uv = self.vtx_uv.cpu().numpy()
+        vtx_uv = self.vtx_uv.cpu().numpy().copy()
         uv_idx = self.uv_idx.cpu().numpy()
 
         # 坐标变换的逆变换
@@ -928,7 +928,7 @@ class MeshRender:
 
     def extract_textiles(self):
         """
-        Extract texture-space position and normal information by rasterizing 
+        Extract texture-space positions by rasterizing
         the mesh in UV coordinate space. Creates texture-space geometry mappings.
         """
 
@@ -941,48 +941,11 @@ class MeshRender:
         rast_out, rast_out_db = self.raster_rasterize(vtx_uv, self.uv_idx, resolution=self.texture_size)
         position, _ = self.raster_interpolate(self.vtx_pos, rast_out, self.pos_idx)
 
-        v0 = self.vtx_pos[self.pos_idx[:, 0], :]
-        v1 = self.vtx_pos[self.pos_idx[:, 1], :]
-        v2 = self.vtx_pos[self.pos_idx[:, 2], :]
-        face_normals = F.normalize(torch.cross(v1 - v0, v2 - v0, dim=-1), dim=-1)
-        vertex_normals = trimesh.geometry.mean_vertex_normals(
-            vertex_count=self.vtx_pos.shape[0],
-            faces=self.pos_idx.cpu(),
-            face_normals=face_normals.cpu(),
-        )
-        vertex_normals = torch.from_numpy(vertex_normals).to(self.vtx_pos).contiguous()
-        position_normal, _ = self.raster_interpolate(vertex_normals[None, ...], rast_out, self.pos_idx)
-        visible_mask = torch.clamp(rast_out[..., -1:], 0, 1)[0, ..., 0]
-        position = position[0]
-        position_normal = position_normal[0]
-        tri_ids = rast_out[0, ..., 3]
-        tri_ids_mask = tri_ids > 0
-        tri_ids = ((tri_ids - 1) * tri_ids_mask).long()
-        position_normal.reshape(-1, 3)[tri_ids_mask.view(-1)] = face_normals.reshape(-1, 3)[
-            tri_ids[tri_ids_mask].view(-1)
-        ]
-
-        row = torch.arange(position.shape[0]).to(visible_mask.device)
-        col = torch.arange(position.shape[1]).to(visible_mask.device)
-        grid_i, grid_j = torch.meshgrid(row, col, indexing="ij")
-
-        mask = visible_mask.reshape(-1) > 0
-        position = position.reshape(-1, 3)[mask]
-        position_normal = position_normal.reshape(-1, 3)[mask]
-        position = torch.cat((position, torch.ones_like(position[:, :1])), axis=-1)
-        grid = torch.stack((grid_i, grid_j), -1).reshape(-1, 2)[mask]
-
-        texture_indices = (
-            torch.ones(self.texture_size[0], self.texture_size[1], device=self.device, dtype=torch.long) * -1
-        )
-        texture_indices.view(-1)[grid[:, 0] * self.texture_size[1] + grid[:, 1]] = torch.arange(grid.shape[0]).to(
-            device=self.device, dtype=torch.long
-        )
-
-        self.tex_position = position
-        self.tex_normal = position_normal
-        self.tex_grid = grid
-        self.texture_indices = texture_indices
+        # Raster order is already row-major. Only positions and flat texel IDs
+        # are needed for inverse projection, not UV normals or a reverse lookup.
+        self.tex_ids = torch.where(rast_out[..., 3].reshape(-1) > 0)[0]
+        position = position.reshape(-1, 3)[self.tex_ids]
+        self.tex_position = torch.cat((position, torch.ones_like(position[:, :1])), dim=1)
 
     def render_normal(self, elev, azim, camera_distance=None, center=None, resolution=None,
                      bg_color=[1, 1, 1], use_abs_coor=False, normalize_rgb=True, return_type="th"):
@@ -1116,7 +1079,7 @@ class MeshRender:
         sketch_image = sketch_image.unsqueeze(-1)
         return sketch_image
 
-    def back_project(self, image, elev, azim, camera_distance=None, center=None, method=None):
+    def back_project(self, image, elev, azim, camera_distance=None, center=None, method=None, return_boundary=True):
         """
         Back-project a rendered image onto the mesh's UV texture space.
         Handles visibility, viewing angle, and boundary detection for texture baking.
@@ -1134,16 +1097,16 @@ class MeshRender:
         """
 
         if isinstance(image, Image.Image):
-            image = torch.tensor(np.array(image) / 255.0)
+            image = torch.from_numpy(np.array(image)).to(self.device, torch.float32).div_(255)
         elif isinstance(image, np.ndarray):
-            image = torch.tensor(image)
+            image = torch.as_tensor(image)
         if image.dim() == 2:
             image = image.unsqueeze(-1)
         image = image.float().to(self.device)
         resolution = image.shape[:2]
         channel = image.shape[-1]
-        texture = torch.zeros(self.texture_size + (channel,)).to(self.device)
-        cos_map = torch.zeros(self.texture_size + (1,)).to(self.device)
+        method = self.bake_mode if method is None else method
+        boundary_map = None
 
         proj = self.camera_proj_mat
         r_mv = get_mv_matrix(
@@ -1177,16 +1140,22 @@ class MeshRender:
             tri_ids = rast_out[..., 3]
             tri_ids_mask = tri_ids > 0
             tri_ids = ((tri_ids - 1) * tri_ids_mask).long()
-            normal = torch.zeros(rast_out.shape[0], rast_out.shape[1], rast_out.shape[2], 3).to(rast_out)
+            normal = rast_out.new_zeros((*rast_out.shape[:-1], 3))
             normal.reshape(-1, 3)[tri_ids_mask.view(-1)] = face_normals.reshape(-1, 3)[tri_ids[tri_ids_mask].view(-1)]
 
         normal = normal[0, ...]
-        uv, _ = self.raster_interpolate(self.vtx_uv[None, ...], rast_out, self.uv_idx)
+        if method != "back_sample":
+            uv, _ = self.raster_interpolate(self.vtx_uv[None, ...], rast_out, self.uv_idx)
         depth, _ = self.raster_interpolate(tex_depth, rast_out, self.pos_idx)
         depth = depth[0, ...]
 
-        depth_max, depth_min = depth[visible_mask > 0].max(), depth[visible_mask > 0].min()
-        depth_normalized = (depth - depth_min) / (depth_max - depth_min)
+        foreground = depth[visible_mask > 0]
+        if not foreground.numel():
+            empty = image.new_zeros(self.texture_size + (1,))
+            return image.new_zeros(self.texture_size + (channel,)), empty, empty if return_boundary else None
+        depth_min, depth_max = torch.aminmax(foreground)
+        depth_normalized = (depth - depth_min) / (depth_max - depth_min).clamp_min(1e-8)
+        del foreground, rast_out, rast_out_db
         depth_image = depth_normalized * visible_mask  # Mask out background.
 
         sketch_image = self.render_sketch_from_depth(depth_image)
@@ -1201,7 +1170,7 @@ class MeshRender:
         # shrink
         if self.bake_unreliable_kernel_size > 0:
             kernel_size = self.bake_unreliable_kernel_size * 2 + 1
-            kernel = torch.ones((1, 1, kernel_size, kernel_size), dtype=torch.float32).to(sketch_image.device)
+            kernel = torch.ones((1, 1, kernel_size, kernel_size), dtype=torch.float32, device=self.device)
 
             visible_mask = visible_mask.permute(2, 0, 1).unsqueeze(0).float()
             visible_mask = F.conv2d(1.0 - visible_mask, kernel, padding=kernel_size // 2)
@@ -1215,8 +1184,6 @@ class MeshRender:
             visible_mask = visible_mask * (sketch_image < 0.5)
 
         cos_image[visible_mask == 0] = 0
-
-        method = self.bake_mode if method is None else method
 
         if method == "linear":
             proj_mask = (visible_mask != 0).view(-1)
@@ -1259,7 +1226,6 @@ class MeshRender:
             w2c = torch.from_numpy(r_mv).to(self.tex_position)
             v_proj = matmul_rows(self.tex_position, w2c.T @ img_proj)  # in blocks: see matmul_rows
             inner_mask = (v_proj[:, 0] <= 1.0) & (v_proj[:, 0] >= -1.0) & (v_proj[:, 1] <= 1.0) & (v_proj[:, 1] >= -1.0)
-            inner_valid_idx = torch.where(inner_mask)[0].long()
             img_x = torch.clamp(
                 ((v_proj[:, 0].clamp(-1, 1) * 0.5 + 0.5) * (resolution[0])).long(), 0, resolution[0] - 1
             )
@@ -1275,14 +1241,10 @@ class MeshRender:
             sampled_w = cos_image.reshape(-1)[indices]
             depth_thres = 3e-3
 
-            # valid_idx = torch.where((torch.abs(v_z - sampled_z) < depth_thres) * (sampled_m*sampled_w>0))[0]
-            valid_idx = torch.where((torch.abs(v_z - sampled_z) < depth_thres) & (sampled_m * sampled_w > 0))[0]
-
-            intersection_mask = torch.isin(valid_idx, inner_valid_idx)
-            valid_idx = valid_idx[intersection_mask].to(inner_valid_idx)
-
+            valid_idx = torch.where(inner_mask & ((v_z - sampled_z).abs() < depth_thres) &
+                                    (sampled_m * sampled_w > 0))[0]
+            del sampled_z, sampled_m, inner_mask, depth, cos_image, visible_mask
             indices = indices[valid_idx]
-            sampled_b = sketch_image.reshape(-1)[indices]
             sampled_w = sampled_w[valid_idx]
 
             # bilinear sampling rgb
@@ -1300,24 +1262,24 @@ class MeshRender:
                 rgb[indices_rl] * (1 - wx) + rgb[indices_rr] * wx
             ) * wy
 
-            # return sampled_rgb, sampled_w, sampled_b, valid_idx
+            del v_proj, v_z, wx, wy, indices_lr, indices_rl, indices_rr
             texture = torch.zeros(self.texture_size[0], self.texture_size[1], channel, device=self.device).reshape(
                 -1, channel
             )
             cos_map = torch.zeros(self.texture_size[0], self.texture_size[1], 1, device=self.device).reshape(-1)
-            boundary_map = torch.zeros(self.texture_size[0], self.texture_size[1], 1, device=self.device).reshape(-1)
-
-            valid_tex_indices = self.tex_grid[valid_idx, 0] * self.texture_size[1] + self.tex_grid[valid_idx, 1]
-            texture[valid_tex_indices, :] = sampled_rgb
+            valid_tex_indices = self.tex_ids[valid_idx]
+            texture[valid_tex_indices] = sampled_rgb
             cos_map[valid_tex_indices] = sampled_w
-            boundary_map[valid_tex_indices] = sampled_b
+            if return_boundary:
+                boundary_map = torch.zeros_like(cos_map)
+                boundary_map[valid_tex_indices] = sketch_image.reshape(-1)[indices]
 
             texture = texture.view(self.texture_size[0], self.texture_size[1], channel)
             cos_map = cos_map.view(self.texture_size[0], self.texture_size[1], 1)
             # texture = torch.clamp(texture,0,1)
 
         else:
-            raise f"No bake mode {method}"
+            raise ValueError(f"No bake mode {method}")
         return texture, cos_map, boundary_map
 
     def bake_texture(self, colors, elevs, azims, camera_distance=None, center=None, exp=6, weights=None):

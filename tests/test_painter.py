@@ -75,6 +75,20 @@ class PaintingTests(unittest.TestCase):
         torch.testing.assert_close(actual, torch.cat([v[0] for v in expected], -1))
         torch.testing.assert_close(mask, expected[0][1])
 
+    def test_shared_vertex_inpaint(self):
+        r = MeshRender(device="cpu", texture_size=12)
+        f = np.array([[0, 1, 2], [0, 2, 3]])
+        uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], np.float32)
+        r.get_mesh = Mock(return_value=(np.column_stack([uv, np.ones(4)]), f, uv, f))
+        mask = np.zeros((12, 12), np.uint8)
+        mask[:8, :8] = 255
+        x = np.random.default_rng(42).random((12, 12, 6), dtype=np.float32)
+        expected = [r.uv_inpaint(a, mask) for a in np.split(x, 2, axis=-1)]
+        r.get_mesh.reset_mock()
+        actual = r.uv_inpaint(x, mask)
+        r.get_mesh.assert_called_once()
+        np.testing.assert_array_equal(expected, actual)
+
     def test_resize_all_materials(self):
         for count in (6, 9):
             views = {name: [Image.new("RGB", (12, 12))] * count for name in ("albedo", "mr")}

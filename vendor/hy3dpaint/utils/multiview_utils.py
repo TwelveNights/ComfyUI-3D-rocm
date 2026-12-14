@@ -42,7 +42,6 @@ class multiviewDiffusionNet:
         # Build the pipeline from the classes vendored here instead of letting diffusers import the Python files that
         # ship inside the model repository: only weights and configs are loaded from the download, never code.
         from diffusers import AutoencoderKL
-        from transformers import CLIPImageProcessor, CLIPTextModel, CLIPTokenizer
 
         from ..hunyuanpaintpbr.pipeline import HunyuanPaintPipeline
         from ..hunyuanpaintpbr.unet.modules import UNet2p5DConditionModel
@@ -52,11 +51,13 @@ class multiviewDiffusionNet:
 
         pipeline = HunyuanPaintPipeline(
             vae=AutoencoderKL.from_pretrained(part("vae"), torch_dtype=torch.float16),
-            text_encoder=CLIPTextModel.from_pretrained(part("text_encoder"), torch_dtype=torch.float16),
-            tokenizer=CLIPTokenizer.from_pretrained(part("tokenizer")),
+            # The pinned PBR UNet uses learned albedo/MR tokens and DINO image
+            # features. This path never calls encode_prompt or the safety checker.
+            text_encoder=None,
+            tokenizer=None,
             unet=UNet2p5DConditionModel.from_pretrained(part("unet"), torch_dtype=torch.float16),
             scheduler=DDIMScheduler.from_pretrained(part("scheduler")),
-            feature_extractor=CLIPImageProcessor.from_pretrained(part("feature_extractor")),
+            feature_extractor=None,
         )
 
         pipeline.scheduler = UniPCMultistepScheduler.from_config(pipeline.scheduler.config, timestep_spacing="trailing")

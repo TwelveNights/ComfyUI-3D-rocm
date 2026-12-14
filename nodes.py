@@ -34,14 +34,19 @@ def backends(mode):
     which ComfyUI turns off (the painter's convolutions are 2.5x slower without them on Windows). Restored after."""
     import torch.nn.functional as F
 
+    set_fast = torch.version.hip and "MIOPEN_FIND_MODE" not in os.environ
     saved_sdpa, saved_cudnn = F.scaled_dot_product_attention, torch.backends.cudnn.enabled
     try:
         if mode != "pytorch" and not use_sage_attention() and mode == "sage":
             raise RuntimeError("attention=sage requires SageAttention. See the ComfyUI-3D-rocm README.")
+        if set_fast:
+            os.environ["MIOPEN_FIND_MODE"] = "FAST"
         if torch.version.hip:
             torch.backends.cudnn.enabled = True
         yield
     finally:
+        if set_fast:
+            os.environ.pop("MIOPEN_FIND_MODE", None)
         F.scaled_dot_product_attention = saved_sdpa
         torch.backends.cudnn.enabled = saved_cudnn
 
@@ -315,7 +320,7 @@ class Hunyuan3DPaintLoader(IO.ComfyNode):
             display_name="Hunyuan3D-2.1 Paint Loader (ROCm)",
             category="3d/Hunyuan3D",
             description="Settings for Hunyuan3D-2.1's PBR texture painter. Models are downloaded on first use to "
-            "models/hunyuan3d (11 GB) and models/upscale_models.",
+            "models/hunyuan3d (9 GB) and models/upscale_models.",
             inputs=[
                 IO.Int.Input("views", default=6, min=6, max=9, tooltip="Generated views (6-9)"),
                 IO.Combo.Input("view_resolution", options=["512", "768"], default="512"),
@@ -402,7 +407,7 @@ class Hunyuan3DPaint(IO.ComfyNode):
             display_name="Hunyuan3D-2.1 Paint (ROCm)",
             category="3d/Hunyuan3D",
             description="Paints PBR textures (base color, metallic, roughness) onto any mesh from a reference image: "
-            "meshes from Hunyuan3D-2.1, TripoSG, TRELLIS.2, ... The mesh is remeshed to ~40K faces and "
+            "meshes from Hunyuan3D-2.1, TripoSG, TRELLIS.2, ... The mesh is simplified by default and "
             "UV-unwrapped.",
             inputs=[
                 IO.Custom("HY3D_PAINT").Input("paint"),

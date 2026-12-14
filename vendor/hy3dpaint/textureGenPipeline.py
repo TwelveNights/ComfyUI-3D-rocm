@@ -105,9 +105,9 @@ class Hunyuan3DPaintPipeline:
         advance()
         mask = mask.squeeze(-1).byte().mul_(255).cpu().numpy()
         texture = texture.cpu().numpy()
-        color = render.uv_inpaint(texture[..., :3], mask)
         check()
-        material = render.uv_inpaint(texture[..., 3:], mask)
+        color, material = render.uv_inpaint(texture, mask)
+        check()
         return mesh, color, material
 
 

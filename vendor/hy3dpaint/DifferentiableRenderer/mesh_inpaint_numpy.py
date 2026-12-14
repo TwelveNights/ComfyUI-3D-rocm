@@ -96,4 +96,4 @@ def meshVerticeInpaint(texture, mask, vtx_pos, vtx_uv, pos_idx, uv_idx, method="
     else:
         raise ValueError("Invalid method. Use 'smooth' or 'forward'.")
     new_texture, new_mask = _write_back(texture, mask, color, colored, corner_v, texel, c)
-    return new_texture.reshape(h, w, 3), new_mask.reshape(h, w)
+    return new_texture.reshape(h, w, c), new_mask.reshape(h, w)

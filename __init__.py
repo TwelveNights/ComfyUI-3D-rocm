@@ -3,9 +3,6 @@
 import os
 import sys
 
-# MIOpen's default first-run search tunes every convolution shape for many minutes; FAST picks one right away
-os.environ.setdefault("MIOPEN_FIND_MODE", "FAST")
-
 # TripoSG's code imports itself as `triposg`
 _vendor = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "triposg_pkg")
 if _vendor not in sys.path:

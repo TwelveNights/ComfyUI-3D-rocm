@@ -299,8 +299,7 @@ def _format_output(image: torch.Tensor, return_type: str) -> Union[torch.Tensor,
     if return_type == ReturnType.NUMPY.value:
         return image.cpu().numpy()
     elif return_type == ReturnType.PIL.value:
-        img_np = image.cpu().numpy() * 255
-        return Image.fromarray(img_np.astype(np.uint8))
+        return Image.fromarray(image.mul(255).byte().cpu().numpy())
     return image
 
 
@@ -1071,8 +1070,7 @@ class MeshRender:
         Returns:
             Binary edge sketch image as tensor
         """
-        depth_image_np = depth_image.cpu().numpy()
-        depth_image_np = (depth_image_np * 255).astype(np.uint8)
+        depth_image_np = depth_image.mul(255).byte().cpu().numpy()
         depth_edges = cv2.Canny(depth_image_np, 30, 80)
         combined_edges = depth_edges
         sketch_image = torch.from_numpy(combined_edges).to(depth_image.device).float() / 255.0
@@ -1376,7 +1374,13 @@ class MeshRender:
             texture_np, mask = meshVerticeInpaint(texture_np, mask, vtx_pos, vtx_uv, pos_idx, uv_idx)
 
         if method == "NS":
-            texture_np = cv2.inpaint((texture_np * 255).astype(np.uint8), 255 - mask, 3, cv2.INPAINT_NS)
+            # OpenCV accepts RGB only. Keep the mesh-neighbor pass shared across both maps.
+            holes = 255 - mask
+            def fill(rgb):
+                return cv2.inpaint((rgb * 255).astype(np.uint8), holes, 3, cv2.INPAINT_NS)
+            if texture_np.shape[-1] == 6:
+                return fill(texture_np[..., :3]), fill(texture_np[..., 3:])
+            texture_np = fill(texture_np)
             assert return_float == False
 
         return texture_np

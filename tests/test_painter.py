@@ -111,3 +111,19 @@ class TileTests(unittest.TestCase):
         check.side_effect = InterruptedError
         with self.assertRaises(InterruptedError):
             upscale_tiles(model, x, 8, check)
+
+
+class TripoSRTests(unittest.TestCase):
+    def test_xyz_surface_outward_and_empty(self):
+        import trimesh
+        from vendor.triposr import surface
+
+        grid = np.indices((32,)*3)
+        field = 1 - np.linalg.norm(grid - np.array([12, 17, 22])[:, None, None, None], axis=0) / 8
+        v, f = surface(field, 0.25)
+        mesh = trimesh.Trimesh(v, f)
+        self.assertTrue(mesh.is_watertight)
+        self.assertGreater(mesh.volume, 0)
+        np.testing.assert_allclose(mesh.center_mass, (np.array([-3, 13, 7]) / 31)*0.87, atol=1e-5)
+        with self.assertRaises(ValueError):
+            surface(field, 5)

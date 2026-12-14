@@ -382,4 +382,59 @@ class Hunyuan3DPaint(IO.ComfyNode):
         return IO.NodeOutput(_pack_painted(items))
 
 
-NODES = [TripoSGScribbleLoader, TripoSGScribbleToMesh, TripoSGLoader, TripoSGImageToMesh, Hunyuan3DPaintLoader, Hunyuan3DPaint]
+class TripoSRLoader(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(node_id="TripoSRLoaderROCm", display_name="TripoSR Loader (ROCm)",
+                         category="3d/TripoSR", inputs=[],
+                         outputs=[IO.Custom("TRIPOSR_MODEL").Output(display_name="model")])
+
+    @classmethod
+    def execute(cls):
+        from .vendor.triposr import TripoSR
+        directory = model_directory("triposr", "TripoSR")
+        key = ("TripoSR", directory)
+        if key not in _cache:
+            _cache[key] = TripoSR.load(directory)
+        return IO.NodeOutput(_cache[key])
+
+
+class TripoSRImageToMesh(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(node_id="TripoSRImageToMeshROCm", display_name="TripoSR Image to Mesh (ROCm)",
+                         category="3d/TripoSR", inputs=[
+            IO.Custom("TRIPOSR_MODEL").Input("model"),
+            IO.Image.Input("image"),
+            IO.Mask.Input("mask",optional=True),
+            IO.Int.Input("resolution",default=192,min=64,max=384,step=32),
+            IO.Float.Input("threshold",default=25.,min=0.1,max=100.,step=0.1),
+            IO.Boolean.Input("keep_loaded",default=False),
+        ],outputs=[IO.Mesh.Output()])
+
+    @classmethod
+    def execute(cls, model, image, resolution=192, threshold=25., keep_loaded=False, mask=None):
+        from .vendor.triposr import prepare_image
+        device = reserve(4)
+        progress = ProgressBar(len(image)*(16+(resolution**3+65535)//65536))
+        def advance():
+            check()
+            progress.update(1)
+
+        meshes = []
+        success = False
+        try:
+            with backends("pytorch"):
+                model.to(device)
+                for i, item in enumerate(image):
+                    data = prepare_image(*foreground(item, batch_mask(mask,i)))
+                    meshes.append(model.reconstruct(data.to(device),resolution,threshold,advance))
+                success = True
+        finally:
+            if not keep_loaded or not success:
+                model.to("cpu")
+                mm.soft_empty_cache()
+        return IO.NodeOutput(_pack(meshes))
+
+
+NODES = [TripoSRLoader, TripoSRImageToMesh, TripoSGScribbleLoader, TripoSGScribbleToMesh, TripoSGLoader, TripoSGImageToMesh, Hunyuan3DPaintLoader, Hunyuan3DPaint]

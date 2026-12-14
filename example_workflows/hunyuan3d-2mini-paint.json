@@ -1,0 +1,683 @@
+{
+ "id": "023ae0b5-a696-5f74-8013-c3dff1efcaf3",
+ "revision": 0,
+ "last_node_id": 12,
+ "last_link_id": 16,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "ImageOnlyCheckpointLoader",
+   "pos": [
+    395,
+    60
+   ],
+   "size": [
+    305,
+    167
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "MODEL",
+     "type": "MODEL",
+     "slot_index": 0,
+     "links": [
+      1
+     ]
+    },
+    {
+     "name": "CLIP_VISION",
+     "type": "CLIP_VISION",
+     "slot_index": 1,
+     "links": [
+      2
+     ]
+    },
+    {
+     "name": "VAE",
+     "type": "VAE",
+     "slot_index": 2,
+     "links": [
+      10
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "ImageOnlyCheckpointLoader",
+    "cnr_id": "comfy-core",
+    "models": [
+     {
+      "name": "hunyuan3d-dit-v2-mini_fp16.safetensors",
+      "directory": "checkpoints",
+      "url": "https://huggingface.co/tencent/Hunyuan3D-2mini/resolve/main/hunyuan3d-dit-v2-mini/model.fp16.safetensors"
+     }
+    ]
+   },
+   "widgets_values": [
+    "hunyuan3d-dit-v2-mini_fp16.safetensors"
+   ]
+  },
+  {
+   "id": 2,
+   "type": "ModelSamplingAuraFlow",
+   "pos": [
+    750,
+    60
+   ],
+   "size": [
+    305,
+    119
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 1
+    }
+   ],
+   "outputs": [
+    {
+     "name": "MODEL",
+     "type": "MODEL",
+     "slot_index": 0,
+     "links": [
+      5
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "ModelSamplingAuraFlow",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    1.0
+   ]
+  },
+  {
+   "id": 3,
+   "type": "LoadImage",
+   "pos": [
+    40,
+    265
+   ],
+   "size": [
+    305,
+    360
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "slot_index": 0,
+     "links": [
+      3,
+      14
+     ]
+    },
+    {
+     "name": "MASK",
+     "type": "MASK",
+     "slot_index": 1,
+     "links": [
+      15
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadImage",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "chair.png",
+    "image"
+   ],
+   "title": "Input \u2022 chair"
+  },
+  {
+   "id": 4,
+   "type": "CLIPVisionEncode",
+   "pos": [
+    395,
+    265
+   ],
+   "size": [
+    305,
+    143
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "clip_vision",
+     "type": "CLIP_VISION",
+     "link": 2
+    },
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "name": "CLIP_VISION_OUTPUT",
+     "type": "CLIP_VISION_OUTPUT",
+     "slot_index": 0,
+     "links": [
+      4
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "CLIPVisionEncode",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "none"
+   ]
+  },
+  {
+   "id": 5,
+   "type": "Hunyuan3Dv2Conditioning",
+   "pos": [
+    750,
+    295
+   ],
+   "size": [
+    305,
+    112
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "clip_vision_output",
+     "type": "CLIP_VISION_OUTPUT",
+     "link": 4
+    }
+   ],
+   "outputs": [
+    {
+     "name": "positive",
+     "type": "CONDITIONING",
+     "slot_index": 0,
+     "links": [
+      6
+     ]
+    },
+    {
+     "name": "negative",
+     "type": "CONDITIONING",
+     "slot_index": 1,
+     "links": [
+      7
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "Hunyuan3Dv2Conditioning",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": []
+  },
+  {
+   "id": 6,
+   "type": "EmptyLatentHunyuan3Dv2",
+   "pos": [
+    750,
+    840
+   ],
+   "size": [
+    305,
+    150
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "LATENT",
+     "type": "LATENT",
+     "slot_index": 0,
+     "links": [
+      8
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "EmptyLatentHunyuan3Dv2",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    512,
+    1
+   ]
+  },
+  {
+   "id": 7,
+   "type": "KSampler",
+   "pos": [
+    1105,
+    310
+   ],
+   "size": [
+    305,
+    377
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 5
+    },
+    {
+     "name": "positive",
+     "type": "CONDITIONING",
+     "link": 6
+    },
+    {
+     "name": "negative",
+     "type": "CONDITIONING",
+     "link": 7
+    },
+    {
+     "name": "latent_image",
+     "type": "LATENT",
+     "link": 8
+    }
+   ],
+   "outputs": [
+    {
+     "name": "LATENT",
+     "type": "LATENT",
+     "slot_index": 0,
+     "links": [
+      9
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "KSampler",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    42,
+    "fixed",
+    20,
+    7.5,
+    "euler",
+    "normal",
+    1
+   ]
+  },
+  {
+   "id": 8,
+   "type": "VAEDecodeHunyuan3D",
+   "pos": [
+    1460,
+    270
+   ],
+   "size": [
+    305,
+    174
+   ],
+   "flags": {},
+   "order": 7,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "samples",
+     "type": "LATENT",
+     "link": 9
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 10
+    }
+   ],
+   "outputs": [
+    {
+     "name": "VOXEL",
+     "type": "VOXEL",
+     "slot_index": 0,
+     "links": [
+      11
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VAEDecodeHunyuan3D",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    8000,
+    256
+   ]
+  },
+  {
+   "id": 9,
+   "type": "VoxelToMesh",
+   "pos": [
+    1460,
+    535
+   ],
+   "size": [
+    305,
+    150
+   ],
+   "flags": {},
+   "order": 8,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "voxel",
+     "type": "VOXEL",
+     "link": 11
+    }
+   ],
+   "outputs": [
+    {
+     "name": "MESH",
+     "type": "MESH",
+     "slot_index": 0,
+     "links": [
+      13
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VoxelToMesh",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "surface net",
+    0.6
+   ]
+  },
+  {
+   "id": 10,
+   "type": "Hunyuan3DPaintLoaderROCm",
+   "pos": [
+    1815,
+    410
+   ],
+   "size": [
+    305,
+    243
+   ],
+   "flags": {},
+   "order": 9,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "paint",
+     "type": "HY3D_PAINT",
+     "slot_index": 0,
+     "links": [
+      12
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "Hunyuan3DPaintLoaderROCm",
+    "cnr_id": "comfyui-3d-rocm"
+   },
+   "widgets_values": [
+    6,
+    "512",
+    "2048",
+    false,
+    40000
+   ]
+  },
+  {
+   "id": 11,
+   "type": "Hunyuan3DPaintROCm",
+   "pos": [
+    2170,
+    410
+   ],
+   "size": [
+    305,
+    315
+   ],
+   "flags": {},
+   "order": 10,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "paint",
+     "type": "HY3D_PAINT",
+     "link": 12
+    },
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "link": 13
+    },
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 14
+    },
+    {
+     "name": "mask",
+     "type": "MASK",
+     "link": 15
+    }
+   ],
+   "outputs": [
+    {
+     "name": "MESH",
+     "type": "MESH",
+     "slot_index": 0,
+     "links": [
+      16
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "Hunyuan3DPaintROCm",
+    "cnr_id": "comfyui-3d-rocm"
+   },
+   "widgets_values": [
+    "auto",
+    false,
+    0,
+    true,
+    256
+   ]
+  },
+  {
+   "id": 12,
+   "type": "SaveGLB",
+   "pos": [
+    2525,
+    305
+   ],
+   "size": [
+    305,
+    440
+   ],
+   "flags": {},
+   "order": 11,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "link": 16
+    }
+   ],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "SaveGLB",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "3d/hunyuan3d-2mini-paint",
+    ""
+   ]
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   2,
+   0,
+   "MODEL"
+  ],
+  [
+   2,
+   1,
+   1,
+   4,
+   0,
+   "CLIP_VISION"
+  ],
+  [
+   3,
+   3,
+   0,
+   4,
+   1,
+   "IMAGE"
+  ],
+  [
+   4,
+   4,
+   0,
+   5,
+   0,
+   "CLIP_VISION_OUTPUT"
+  ],
+  [
+   5,
+   2,
+   0,
+   7,
+   0,
+   "MODEL"
+  ],
+  [
+   6,
+   5,
+   0,
+   7,
+   1,
+   "CONDITIONING"
+  ],
+  [
+   7,
+   5,
+   1,
+   7,
+   2,
+   "CONDITIONING"
+  ],
+  [
+   8,
+   6,
+   0,
+   7,
+   3,
+   "LATENT"
+  ],
+  [
+   9,
+   7,
+   0,
+   8,
+   0,
+   "LATENT"
+  ],
+  [
+   10,
+   1,
+   2,
+   8,
+   1,
+   "VAE"
+  ],
+  [
+   11,
+   8,
+   0,
+   9,
+   0,
+   "VOXEL"
+  ],
+  [
+   12,
+   10,
+   0,
+   11,
+   0,
+   "HY3D_PAINT"
+  ],
+  [
+   13,
+   9,
+   0,
+   11,
+   1,
+   "MESH"
+  ],
+  [
+   14,
+   3,
+   0,
+   11,
+   2,
+   "IMAGE"
+  ],
+  [
+   15,
+   3,
+   1,
+   11,
+   3,
+   "MASK"
+  ],
+  [
+   16,
+   11,
+   0,
+   12,
+   0,
+   "MESH"
+  ]
+ ],
+ "groups": [],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 0.53,
+   "offset": [
+    30,
+    40
+   ]
+  }
+ },
+ "version": 0.4
+}

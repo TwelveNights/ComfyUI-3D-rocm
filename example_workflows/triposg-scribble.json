@@ -1,0 +1,202 @@
+{
+ "id": "4d0b0fdd-b7a1-55f2-9237-954a1c26f07b",
+ "revision": 0,
+ "last_node_id": 4,
+ "last_link_id": 3,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "TripoSGScribbleLoaderROCm",
+   "pos": [
+    40,
+    60
+   ],
+   "size": [
+    305,
+    119
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "model",
+     "type": "TRIPOSG_SCRIBBLE",
+     "slot_index": 0,
+     "links": [
+      1
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "TripoSGScribbleLoaderROCm",
+    "cnr_id": "comfyui-3d-rocm"
+   },
+   "widgets_values": [
+    "fp16"
+   ]
+  },
+  {
+   "id": 2,
+   "type": "LoadImage",
+   "pos": [
+    40,
+    240
+   ],
+   "size": [
+    305,
+    360
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "slot_index": 0,
+     "links": [
+      2
+     ]
+    },
+    {
+     "name": "MASK",
+     "type": "MASK",
+     "slot_index": 1,
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadImage",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "cat_with_wings.png",
+    "image"
+   ],
+   "title": "Input \u2022 cat with wings"
+  },
+  {
+   "id": 3,
+   "type": "TripoSGScribbleToMeshROCm",
+   "pos": [
+    395,
+    160
+   ],
+   "size": [
+    305,
+    360
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "TRIPOSG_SCRIBBLE",
+     "link": 1
+    },
+    {
+     "name": "sketch",
+     "type": "IMAGE",
+     "link": 2
+    }
+   ],
+   "outputs": [
+    {
+     "name": "MESH",
+     "type": "MESH",
+     "slot_index": 0,
+     "links": [
+      3
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "TripoSGScribbleToMeshROCm",
+    "cnr_id": "comfyui-3d-rocm"
+   },
+   "widgets_values": [
+    "a cat with wings",
+    42,
+    "fixed",
+    16,
+    1.0,
+    0.4,
+    "auto",
+    false
+   ]
+  },
+  {
+   "id": 4,
+   "type": "SaveGLB",
+   "pos": [
+    750,
+    130
+   ],
+   "size": [
+    305,
+    440
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "link": 3
+    }
+   ],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "SaveGLB",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "3d/triposg-scribble",
+    ""
+   ]
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   3,
+   0,
+   "TRIPOSG_SCRIBBLE"
+  ],
+  [
+   2,
+   2,
+   0,
+   3,
+   1,
+   "IMAGE"
+  ],
+  [
+   3,
+   3,
+   0,
+   4,
+   0,
+   "MESH"
+  ]
+ ],
+ "groups": [],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 0.78,
+   "offset": [
+    30,
+    40
+   ]
+  }
+ },
+ "version": 0.4
+}

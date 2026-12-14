@@ -437,4 +437,79 @@ class TripoSRImageToMesh(IO.ComfyNode):
         return IO.NodeOutput(_pack(meshes))
 
 
-NODES = [TripoSRLoader, TripoSRImageToMesh, TripoSGScribbleLoader, TripoSGScribbleToMesh, TripoSGLoader, TripoSGImageToMesh, Hunyuan3DPaintLoader, Hunyuan3DPaint]
+class Step1XLoader(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="Step1XGeometryLoaderROCm",
+            display_name="Step1X-3D Geometry Loader (ROCm)",
+            category="3d/Step1X",
+            inputs=[],
+            outputs=[IO.Custom("STEP1X_GEOMETRY").Output(display_name="model")],
+        )
+
+    @classmethod
+    def execute(cls):
+        from .vendor.step1x import Step1X
+
+        root = model_directory("step1x", "Step1X-3D")
+        key = ("Step1X", root)
+        if key not in _cache:
+            with torch.random.fork_rng(devices=[]):
+                _cache[key] = Step1X(root)
+        return IO.NodeOutput(_cache[key])
+
+
+class Step1XImageToMesh(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="Step1XImageToMeshROCm",
+            display_name="Step1X-3D Image to Mesh (ROCm)",
+            category="3d/Step1X",
+            inputs=[
+                IO.Custom("STEP1X_GEOMETRY").Input("model"),
+                IO.Image.Input("image"),
+                IO.Mask.Input("mask", optional=True),
+                IO.Int.Input("seed", default=42, min=0, max=0xFFFFFFFF, control_after_generate=True),
+                IO.Int.Input("steps", default=50, min=2, max=100),
+                IO.Float.Input("guidance", default=7.5, min=1.0, max=20.0, step=0.1),
+                IO.Int.Input("resolution", default=128, min=64, max=384, step=32),
+            ],
+            outputs=[IO.Mesh.Output()],
+        )
+
+    @classmethod
+    def execute(cls, model, image, seed=42, steps=50, guidance=7.5, resolution=128, mask=None):
+        device = reserve(6)
+        meshes = []
+        progress = ProgressBar((steps + 1) * len(image))
+        with backends("pytorch"):
+            for index, item in enumerate(image):
+                try:
+                    rgb, alpha = foreground(item, batch_mask(mask, index))
+                    ref = crop_on_white(rgb, alpha, padding_ratio=0.026)
+                    meshes.append(
+                        model.generate(
+                            ref, device, seed + index, steps, guidance, resolution, lambda: progress.update(1), check
+                        )
+                    )
+                    progress.update(1)
+                finally:
+                    model.cpu()
+                    mm.soft_empty_cache()
+        return IO.NodeOutput(_pack(meshes))
+
+
+NODES = [
+    Step1XLoader,
+    Step1XImageToMesh,
+    TripoSRLoader,
+    TripoSRImageToMesh,
+    TripoSGScribbleLoader,
+    TripoSGScribbleToMesh,
+    TripoSGLoader,
+    TripoSGImageToMesh,
+    Hunyuan3DPaintLoader,
+    Hunyuan3DPaint,
+]

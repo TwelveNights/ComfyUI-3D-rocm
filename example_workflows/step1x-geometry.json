@@ -1,0 +1,212 @@
+{
+ "id": "96daf36e-c6c5-5da7-9d6b-9d6bddffb760",
+ "revision": 0,
+ "last_node_id": 4,
+ "last_link_id": 4,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "Step1XGeometryLoaderROCm",
+   "pos": [
+    40,
+    60
+   ],
+   "size": [
+    305,
+    95
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "model",
+     "type": "STEP1X_GEOMETRY",
+     "slot_index": 0,
+     "links": [
+      1
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "Step1XGeometryLoaderROCm",
+    "cnr_id": "comfyui-3d-rocm"
+   },
+   "widgets_values": []
+  },
+  {
+   "id": 2,
+   "type": "LoadImage",
+   "pos": [
+    40,
+    250
+   ],
+   "size": [
+    305,
+    360
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "slot_index": 0,
+     "links": [
+      2
+     ]
+    },
+    {
+     "name": "MASK",
+     "type": "MASK",
+     "slot_index": 1,
+     "links": [
+      3
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadImage",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "chair.png",
+    "image"
+   ],
+   "title": "Input \u2022 chair"
+  },
+  {
+   "id": 3,
+   "type": "Step1XImageToMeshROCm",
+   "pos": [
+    395,
+    200
+   ],
+   "size": [
+    305,
+    291
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "STEP1X_GEOMETRY",
+     "link": 1
+    },
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 2
+    },
+    {
+     "name": "mask",
+     "type": "MASK",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "name": "MESH",
+     "type": "MESH",
+     "slot_index": 0,
+     "links": [
+      4
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "Step1XImageToMeshROCm",
+    "cnr_id": "comfyui-3d-rocm"
+   },
+   "widgets_values": [
+    42,
+    "fixed",
+    30,
+    7.5,
+    128
+   ]
+  },
+  {
+   "id": 4,
+   "type": "SaveGLB",
+   "pos": [
+    750,
+    145
+   ],
+   "size": [
+    305,
+    440
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "mesh",
+     "type": "MESH",
+     "link": 4
+    }
+   ],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "SaveGLB",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "3d/step1x-geometry",
+    ""
+   ]
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   3,
+   0,
+   "STEP1X_GEOMETRY"
+  ],
+  [
+   2,
+   2,
+   0,
+   3,
+   1,
+   "IMAGE"
+  ],
+  [
+   3,
+   2,
+   1,
+   3,
+   2,
+   "MASK"
+  ],
+  [
+   4,
+   3,
+   0,
+   4,
+   0,
+   "MESH"
+  ]
+ ],
+ "groups": [],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 0.78,
+   "offset": [
+    30,
+    40
+   ]
+  }
+ },
+ "version": 0.4
+}

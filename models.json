@@ -70,5 +70,20 @@
       "config.yaml": 987,
       "model.ckpt": 1677246742
     }
+  },
+  "Step1X-3D": {
+    "repo": "stepfun-ai/Step1X-3D",
+    "revision": "bf7084495b3a72222f36549b7942948aa4d9daa7",
+    "files": {
+      "Step1X-3D-Geometry-1300m/model_index.json": 670,
+      "Step1X-3D-Geometry-1300m/scheduler/scheduler_config.json": 414,
+      "Step1X-3D-Geometry-1300m/transformer/config.json": 457,
+      "Step1X-3D-Geometry-1300m/transformer/diffusion_pytorch_model.safetensors": 5265243816,
+      "Step1X-3D-Geometry-1300m/vae/config.json": 770,
+      "Step1X-3D-Geometry-1300m/vae/diffusion_pytorch_model.safetensors": 766401652,
+      "Step1X-3D-Geometry-1300m/visual_eature_extractor/preprocessor_config.json": 465,
+      "Step1X-3D-Geometry-1300m/visual_encoder/config.json": 411,
+      "Step1X-3D-Geometry-1300m/visual_encoder/diffusion_pytorch_model.safetensors": 1217544216
+    }
   }
 }

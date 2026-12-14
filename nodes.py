@@ -75,6 +75,7 @@ def step_callback(progress):
         check()
         progress.update(1)
         return {}
+
     return on_step
 
 
@@ -83,7 +84,7 @@ def batch_mask(mask, index):
         return mask
     if not len(mask):
         raise ValueError("The mask batch is empty")
-    return mask[min(index, len(mask)-1)]
+    return mask[min(index, len(mask) - 1)]
 
 
 def mesh_items(mesh):
@@ -131,7 +132,7 @@ def _load_triposg(name, precision):
 def _generate(model, images, steps, seed, attention, keep_loaded, prepare, **kwargs):
     pipe = model["pipe"]
     device = reserve(11 if model["dtype"] == torch.float32 else 6)
-    progress = ProgressBar((steps+1)*len(images))
+    progress = ProgressBar((steps + 1) * len(images))
     meshes = []
     success = False
     hook = pipe.vae.decoder.register_forward_pre_hook(lambda *_: check())
@@ -140,14 +141,22 @@ def _generate(model, images, steps, seed, attention, keep_loaded, prepare, **kwa
             pipe.to(device)
             for i, image in enumerate(images):
                 check()
-                output = pipe(image=prepare(image, i), num_inference_steps=steps,
-                              generator=torch.Generator(device=device).manual_seed(seed+i),
-                              callback_on_step_end=step_callback(progress), **kwargs)
+                output = pipe(
+                    image=prepare(image, i),
+                    num_inference_steps=steps,
+                    generator=torch.Generator(device=device).manual_seed(seed + i),
+                    callback_on_step_end=step_callback(progress),
+                    **kwargs,
+                )
                 vertices, faces = output.samples[0]
                 if vertices is None or not len(faces):
                     raise RuntimeError("TripoSG produced no surface for this input")
-                meshes.append((torch.from_numpy(np.ascontiguousarray(vertices, dtype=np.float32)),
-                               torch.from_numpy(np.ascontiguousarray(faces, dtype=np.int64))))
+                meshes.append(
+                    (
+                        torch.from_numpy(np.ascontiguousarray(vertices, dtype=np.float32)),
+                        torch.from_numpy(np.ascontiguousarray(faces, dtype=np.int64)),
+                    )
+                )
                 progress.update(1)
         success = True
     finally:
@@ -166,41 +175,62 @@ class TripoSGImageToMesh(IO.ComfyNode):
             display_name="TripoSG Image to Mesh (ROCm)",
             category="3d/TripoSG",
             description="Image of a single object -> untextured mesh. Connect the object's mask (e.g. from Remove "
-                        "Background) unless the background is plain.",
+            "Background) unless the background is plain.",
             inputs=[
                 IO.Custom("TRIPOSG_MODEL").Input("model"),
                 IO.Image.Input("image"),
                 IO.Mask.Input("mask", optional=True),
-                IO.Int.Input("steps", default=25, min=1, max=100, tooltip="50 = upstream default; 25 is as good for "
-                             "most objects"),
+                IO.Int.Input(
+                    "steps", default=25, min=1, max=100, tooltip="50 = upstream default; 25 is as good for most objects"
+                ),
                 IO.Float.Input("guidance", default=7.0, min=0.0, max=20.0, step=0.1),
                 IO.Int.Input("seed", default=42, min=0, max=0xFFFFFFFF, control_after_generate=True),
-                IO.Int.Input("octree_depth", default=8, min=6, max=9, tooltip="Surface resolution: 8 = 256³ "
-                             "(~300K faces, plenty for game assets), 9 = 512³ (~1.2M faces, upstream default)"),
+                IO.Int.Input(
+                    "octree_depth",
+                    default=8,
+                    min=6,
+                    max=9,
+                    tooltip="Surface resolution: 8 = 256³ "
+                    "(~300K faces, plenty for game assets), 9 = 512³ (~1.2M faces, upstream default)",
+                ),
                 IO.Combo.Input("attention", options=ATTENTION, default="auto", tooltip=ATTENTION_TOOLTIP),
-                IO.Boolean.Input("keep_loaded", default=False, tooltip="Keep the model on the GPU between runs "
-                                 "(otherwise it waits in CPU memory)"),
+                IO.Boolean.Input(
+                    "keep_loaded",
+                    default=False,
+                    tooltip="Keep the model on the GPU between runs (otherwise it waits in CPU memory)",
+                ),
             ],
             outputs=[IO.Mesh.Output()],
         )
 
     @classmethod
-    def execute(cls, model, image, steps, guidance, seed, octree_depth, attention="auto", keep_loaded=False,
-                mask=None):
+    def execute(cls, model, image, steps, guidance, seed, octree_depth, attention="auto", keep_loaded=False, mask=None):
         def prepare(img, i):
             return crop_on_white(*foreground(img, batch_mask(mask, i)))
 
-        return _generate(model, image, steps, seed, attention, keep_loaded, prepare,
-                         guidance_scale=guidance, flash_octree_depth=octree_depth)
+        return _generate(
+            model,
+            image,
+            steps,
+            seed,
+            attention,
+            keep_loaded,
+            prepare,
+            guidance_scale=guidance,
+            flash_octree_depth=octree_depth,
+        )
 
 
 class TripoSGScribbleLoader(IO.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return IO.Schema(node_id="TripoSGScribbleLoaderROCm", display_name="TripoSG Scribble Loader (ROCm)",
-                         category="3d/TripoSG",
-                         inputs=[IO.Combo.Input("precision", options=["fp16", "bf16", "fp32"], default="fp16")],
-                         outputs=[IO.Custom("TRIPOSG_SCRIBBLE").Output(display_name="model")])
+        return IO.Schema(
+            node_id="TripoSGScribbleLoaderROCm",
+            display_name="TripoSG Scribble Loader (ROCm)",
+            category="3d/TripoSG",
+            inputs=[IO.Combo.Input("precision", options=["fp16", "bf16", "fp32"], default="fp16")],
+            outputs=[IO.Custom("TRIPOSG_SCRIBBLE").Output(display_name="model")],
+        )
 
     @classmethod
     def execute(cls, precision):
@@ -210,30 +240,59 @@ class TripoSGScribbleLoader(IO.ComfyNode):
 class TripoSGScribbleToMesh(IO.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return IO.Schema(node_id="TripoSGScribbleToMeshROCm", display_name="TripoSG Scribble to Mesh (ROCm)",
-                         category="3d/TripoSG", inputs=[
-            IO.Custom("TRIPOSG_SCRIBBLE").Input("model"),
-            IO.Image.Input("sketch"),
-            IO.String.Input("prompt", multiline=True, default="a wooden chair"),
-            IO.Int.Input("seed", default=42, min=0, max=0xFFFFFFFF, control_after_generate=True),
-            IO.Int.Input("steps", default=16, min=1, max=100),
-            IO.Float.Input("prompt_confidence", default=1.0, min=0.0, max=5.0, step=0.05),
-            IO.Float.Input("scribble_confidence", default=0.4, min=0.0, max=5.0, step=0.05),
-            IO.Combo.Input("attention", options=ATTENTION, default="auto", tooltip=ATTENTION_TOOLTIP),
-            IO.Boolean.Input("keep_loaded", default=False),
-        ], outputs=[IO.Mesh.Output()])
+        return IO.Schema(
+            node_id="TripoSGScribbleToMeshROCm",
+            display_name="TripoSG Scribble to Mesh (ROCm)",
+            category="3d/TripoSG",
+            inputs=[
+                IO.Custom("TRIPOSG_SCRIBBLE").Input("model"),
+                IO.Image.Input("sketch"),
+                IO.String.Input("prompt", multiline=True, default="a wooden chair"),
+                IO.Int.Input("seed", default=42, min=0, max=0xFFFFFFFF, control_after_generate=True),
+                IO.Int.Input("steps", default=16, min=1, max=100),
+                IO.Float.Input("prompt_confidence", default=1.0, min=0.0, max=5.0, step=0.05),
+                IO.Float.Input("scribble_confidence", default=0.4, min=0.0, max=5.0, step=0.05),
+                IO.Combo.Input("attention", options=ATTENTION, default="auto", tooltip=ATTENTION_TOOLTIP),
+                IO.Boolean.Input("keep_loaded", default=False),
+            ],
+            outputs=[IO.Mesh.Output()],
+        )
 
     @classmethod
-    def execute(cls, model, sketch, prompt, seed=42, steps=16, prompt_confidence=1., scribble_confidence=0.4,
-                attention="auto", keep_loaded=False):
+    def execute(
+        cls,
+        model,
+        sketch,
+        prompt,
+        seed=42,
+        steps=16,
+        prompt_confidence=1.0,
+        scribble_confidence=0.4,
+        attention="auto",
+        keep_loaded=False,
+    ):
         def prepare(img, i):
             return Image.fromarray(img[..., :3].clamp(0, 1).mul(255).round().byte().cpu().numpy())
 
         # Upstream's CFG-distilled model uses dense 256^3 extraction to avoid flash decoder boundaries.
-        return _generate(model, sketch, steps, seed, attention, keep_loaded, prepare, prompt=prompt,
-                         guidance_scale=0, use_flash_decoder=False, dense_octree_depth=8, hierarchical_octree_depth=8,
-                         attention_kwargs={"cross_attention_scale": prompt_confidence,
-                                           "cross_attention_2_scale": scribble_confidence})
+        return _generate(
+            model,
+            sketch,
+            steps,
+            seed,
+            attention,
+            keep_loaded,
+            prepare,
+            prompt=prompt,
+            guidance_scale=0,
+            use_flash_decoder=False,
+            dense_octree_depth=8,
+            hierarchical_octree_depth=8,
+            attention_kwargs={
+                "cross_attention_scale": prompt_confidence,
+                "cross_attention_2_scale": scribble_confidence,
+            },
+        )
 
 
 def _pack(meshes):
@@ -256,23 +315,40 @@ class Hunyuan3DPaintLoader(IO.ComfyNode):
             display_name="Hunyuan3D-2.1 Paint Loader (ROCm)",
             category="3d/Hunyuan3D",
             description="Settings for Hunyuan3D-2.1's PBR texture painter. Models are downloaded on first use to "
-                        "models/hunyuan3d (11 GB) and models/upscale_models.",
+            "models/hunyuan3d (11 GB) and models/upscale_models.",
             inputs=[
                 IO.Int.Input("views", default=6, min=6, max=9, tooltip="Generated views (6-9)"),
                 IO.Combo.Input("view_resolution", options=["512", "768"], default="512"),
-                IO.Combo.Input("texture_size", options=["1024", "2048", "4096"], default="2048",
-                               tooltip="Size of the baked texture maps (upstream: 4096)"),
+                IO.Combo.Input(
+                    "texture_size",
+                    options=["1024", "2048", "4096"],
+                    default="2048",
+                    tooltip="Size of the baked texture maps (upstream: 4096)",
+                ),
                 IO.Boolean.Input("downsample", optional=True, default=False, tooltip="Halve exported dimensions"),
-                IO.Int.Input("target_faces", optional=True, default=40000, min=0, max=2000000,
-                             tooltip="Decimate before UV unwrapping. Zero keeps the original faces."),
+                IO.Int.Input(
+                    "target_faces",
+                    optional=True,
+                    default=40000,
+                    min=0,
+                    max=2000000,
+                    tooltip="Decimate before UV unwrapping. Zero keeps the original faces.",
+                ),
             ],
             outputs=[IO.Custom("HY3D_PAINT").Output(display_name="paint")],
         )
 
     @classmethod
     def execute(cls, views, view_resolution, texture_size, downsample=False, target_faces=40000):
-        return IO.NodeOutput({"views": views, "resolution": int(view_resolution), "texture_size": int(texture_size),
-                              "downsample": downsample, "target_faces": target_faces})
+        return IO.NodeOutput(
+            {
+                "views": views,
+                "resolution": int(view_resolution),
+                "texture_size": int(texture_size),
+                "downsample": downsample,
+                "target_faces": target_faces,
+            }
+        )
 
 
 def _paint_pipeline(settings):
@@ -310,9 +386,12 @@ def _pack_painted(items):
     from comfy_extras.nodes_save_3d import pack_variable_mesh_batch
 
     return pack_variable_mesh_batch(
-        [item["vertices"][0] for item in items], [item["faces"][0] for item in items],
-        uvs=[item["uvs"][0] for item in items], texture=torch.cat([item["texture"] for item in items]),
-        metallic_roughness=torch.cat([item["metallic_roughness"] for item in items]))
+        [item["vertices"][0] for item in items],
+        [item["faces"][0] for item in items],
+        uvs=[item["uvs"][0] for item in items],
+        texture=torch.cat([item["texture"] for item in items]),
+        metallic_roughness=torch.cat([item["metallic_roughness"] for item in items]),
+    )
 
 
 class Hunyuan3DPaint(IO.ComfyNode):
@@ -323,28 +402,43 @@ class Hunyuan3DPaint(IO.ComfyNode):
             display_name="Hunyuan3D-2.1 Paint (ROCm)",
             category="3d/Hunyuan3D",
             description="Paints PBR textures (base color, metallic, roughness) onto any mesh from a reference image: "
-                        "meshes from Hunyuan3D-2.1, TripoSG, TRELLIS.2, ... The mesh is remeshed to ~40K faces and "
-                        "UV-unwrapped.",
+            "meshes from Hunyuan3D-2.1, TripoSG, TRELLIS.2, ... The mesh is remeshed to ~40K faces and "
+            "UV-unwrapped.",
             inputs=[
                 IO.Custom("HY3D_PAINT").Input("paint"),
                 IO.Mesh.Input("mesh"),
                 IO.Image.Input("image", tooltip="Reference image of the object"),
                 IO.Mask.Input("mask", optional=True),
                 IO.Combo.Input("attention", options=ATTENTION, default="auto", tooltip=ATTENTION_TOOLTIP),
-                IO.Boolean.Input("keep_loaded", default=False, tooltip="Keep the painter on the GPU between runs "
-                                 "(otherwise it waits in CPU memory)"),
+                IO.Boolean.Input(
+                    "keep_loaded",
+                    default=False,
+                    tooltip="Keep the painter on the GPU between runs (otherwise it waits in CPU memory)",
+                ),
                 IO.Int.Input("seed", optional=True, default=0, min=0, max=0xFFFFFFFF),
-                IO.Boolean.Input("staged", optional=True, default=False,
-                    tooltip="Offload DINO before diffusion and diffusion before upscaling. Overrides keep_loaded."),
-                IO.Int.Input("tile_size", optional=True, default=0, min=0, max=768, step=64,
-                    tooltip="RealESRGAN tile width. Zero runs the whole view. Try 256 on smaller cards."),
+                IO.Boolean.Input(
+                    "staged",
+                    optional=True,
+                    default=False,
+                    tooltip="Offload DINO before diffusion and diffusion before upscaling. Overrides keep_loaded.",
+                ),
+                IO.Int.Input(
+                    "tile_size",
+                    optional=True,
+                    default=0,
+                    min=0,
+                    max=768,
+                    step=64,
+                    tooltip="RealESRGAN tile width. Zero runs the whole view. Try 256 on smaller cards.",
+                ),
             ],
             outputs=[IO.Mesh.Output()],
         )
 
     @classmethod
-    def execute(cls, paint, mesh, image, attention="auto", keep_loaded=False, mask=None, seed=0,
-                staged=False, tile_size=0):
+    def execute(
+        cls, paint, mesh, image, attention="auto", keep_loaded=False, mask=None, seed=0, staged=False, tile_size=0
+    ):
         import trimesh
 
         count = mesh.vertices.shape[0]
@@ -363,13 +457,20 @@ class Hunyuan3DPaint(IO.ComfyNode):
                     _offload_painter(pipe)
                 for index, (vertices, faces) in enumerate(mesh_items(mesh)):
                     check()
-                    img, alpha = foreground(image[min(index, len(image)-1)], batch_mask(mask, index))
+                    img, alpha = foreground(image[min(index, len(image) - 1)], batch_mask(mask, index))
                     rgba = torch.cat([img, alpha[..., None]], -1)
                     ref = Image.fromarray(rgba.mul(255).round().byte().cpu().numpy())
-                    out, color, material = pipe(trimesh.Trimesh(vertices, faces), ref,
-                        target_faces=paint.get("target_faces", 40000), check=check, seed=seed+index,
-                        staged=staged, tile_size=tile_size, callback=step_callback(progress),
-                        advance=lambda: progress.update(1))
+                    out, color, material = pipe(
+                        trimesh.Trimesh(vertices, faces),
+                        ref,
+                        target_faces=paint.get("target_faces", 40000),
+                        check=check,
+                        seed=seed + index,
+                        staged=staged,
+                        tile_size=tile_size,
+                        callback=step_callback(progress),
+                        advance=lambda: progress.update(1),
+                    )
                     items.append(pbr_tensors(out, color, material, paint.get("downsample", False)))
                     del out, color, material
                     progress.update(1)
@@ -385,13 +486,18 @@ class Hunyuan3DPaint(IO.ComfyNode):
 class TripoSRLoader(IO.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return IO.Schema(node_id="TripoSRLoaderROCm", display_name="TripoSR Loader (ROCm)",
-                         category="3d/TripoSR", inputs=[],
-                         outputs=[IO.Custom("TRIPOSR_MODEL").Output(display_name="model")])
+        return IO.Schema(
+            node_id="TripoSRLoaderROCm",
+            display_name="TripoSR Loader (ROCm)",
+            category="3d/TripoSR",
+            inputs=[],
+            outputs=[IO.Custom("TRIPOSR_MODEL").Output(display_name="model")],
+        )
 
     @classmethod
     def execute(cls):
         from .vendor.triposr import TripoSR
+
         directory = model_directory("triposr", "TripoSR")
         key = ("TripoSR", directory)
         if key not in _cache:
@@ -402,21 +508,28 @@ class TripoSRLoader(IO.ComfyNode):
 class TripoSRImageToMesh(IO.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return IO.Schema(node_id="TripoSRImageToMeshROCm", display_name="TripoSR Image to Mesh (ROCm)",
-                         category="3d/TripoSR", inputs=[
-            IO.Custom("TRIPOSR_MODEL").Input("model"),
-            IO.Image.Input("image"),
-            IO.Mask.Input("mask",optional=True),
-            IO.Int.Input("resolution",default=192,min=64,max=384,step=32),
-            IO.Float.Input("threshold",default=25.,min=0.1,max=100.,step=0.1),
-            IO.Boolean.Input("keep_loaded",default=False),
-        ],outputs=[IO.Mesh.Output()])
+        return IO.Schema(
+            node_id="TripoSRImageToMeshROCm",
+            display_name="TripoSR Image to Mesh (ROCm)",
+            category="3d/TripoSR",
+            inputs=[
+                IO.Custom("TRIPOSR_MODEL").Input("model"),
+                IO.Image.Input("image"),
+                IO.Mask.Input("mask", optional=True),
+                IO.Int.Input("resolution", default=192, min=64, max=384, step=32),
+                IO.Float.Input("threshold", default=25.0, min=0.1, max=100.0, step=0.1),
+                IO.Boolean.Input("keep_loaded", default=False),
+            ],
+            outputs=[IO.Mesh.Output()],
+        )
 
     @classmethod
-    def execute(cls, model, image, resolution=192, threshold=25., keep_loaded=False, mask=None):
+    def execute(cls, model, image, resolution=192, threshold=25.0, keep_loaded=False, mask=None):
         from .vendor.triposr import prepare_image
+
         device = reserve(4)
-        progress = ProgressBar(len(image)*(16+(resolution**3+65535)//65536))
+        progress = ProgressBar(len(image) * (16 + (resolution**3 + 65535) // 65536))
+
         def advance():
             check()
             progress.update(1)
@@ -427,8 +540,8 @@ class TripoSRImageToMesh(IO.ComfyNode):
             with backends("pytorch"):
                 model.to(device)
                 for i, item in enumerate(image):
-                    data = prepare_image(*foreground(item, batch_mask(mask,i)))
-                    meshes.append(model.reconstruct(data.to(device),resolution,threshold,advance))
+                    data = prepare_image(*foreground(item, batch_mask(mask, i)))
+                    meshes.append(model.reconstruct(data.to(device), resolution, threshold, advance))
                 success = True
         finally:
             if not keep_loaded or not success:

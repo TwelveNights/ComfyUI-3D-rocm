@@ -66,12 +66,14 @@ class Hunyuan3DPaintPipeline:
         }
 
     @torch.no_grad()
-    def __call__(self, mesh, reference, target_faces=40000, check=lambda: None):
+    def __call__(self, mesh, reference, target_faces=40000, check=lambda: None, seed=0,
+                 staged=False, tile_size=0, callback=None, advance=lambda: None):
         # The cache owns only model weights. Renderer buffers live for one mesh.
         config = self.config
         render = MeshRender(default_resolution=config.render_size, texture_size=config.texture_size,
                             bake_mode=config.bake_mode, raster_mode=config.raster_mode, device=config.device)
         processor = ViewProcessor(config, render, check)
+        check()
         if target_faces and len(mesh.faces) > target_faces:
             mesh = mesh.simplify_quadric_decimation(face_count=target_faces)
         mesh = mesh_uv_wrap(mesh)
@@ -83,18 +85,28 @@ class Hunyuan3DPaintPipeline:
         normals = processor.render_normal_multiview(elevs, azims, use_abs_coor=True)
         positions = processor.render_position_multiview(elevs, azims)
 
+        advance()
         image = reference.resize((512, 512))
         style = Image.new("RGB", image.size, "white")
         style.paste(image, mask=image.getchannel("A"))
         views = self.models["multiview_model"](
             [style], normals + positions, prompt="high quality", custom_view_size=config.resolution, resize_input=True,
+            seed=seed, staged=staged, callback=callback,
         )
         del normals, positions
-        enhance_views(views, self.models["super_model"], config.render_size, check)
+        upscaler = self.models["super_model"]
+        upscaler.model.to(config.device)
+        enhance_views(views, lambda view: upscaler(view, tile_size, check), config.render_size, check)
+        if staged:
+            upscaler.model.to("cpu")
+        advance()
         texture, mask = processor.bake_pbr(views["albedo"], views["mr"], elevs, azims, weights)
+        del views
+        advance()
         mask = mask.squeeze(-1).byte().mul_(255).cpu().numpy()
         texture = texture.cpu().numpy()
         color = render.uv_inpaint(texture[..., :3], mask)
+        check()
         material = render.uv_inpaint(texture[..., 3:], mask)
         return mesh, color, material
 
@@ -104,4 +116,10 @@ def enhance_views(views, upscale, size, check):
         for i, view in enumerate(maps):
             check()
             enhanced = upscale(view)
-            maps[i] = enhanced if enhanced.size == (size, size) else enhanced.resize((size, size))
+            if isinstance(enhanced, torch.Tensor):
+                if enhanced.shape[:2] != (size, size):
+                    # Match PIL bicubic downsampling for 768px inputs.
+                    enhanced = Image.fromarray(enhanced.cpu().numpy()).resize((size, size))
+            elif enhanced.size != (size, size):
+                enhanced = enhanced.resize((size, size))
+            maps[i] = enhanced

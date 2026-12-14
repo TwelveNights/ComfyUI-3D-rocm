@@ -81,7 +81,8 @@ class ViewProcessor:
         def paired():
             for color, material in zip(albedo, mr, strict=True):
                 if isinstance(color, torch.Tensor):
-                    yield torch.cat((color, material), dim=-1)
+                    pixels = torch.cat((color, material), dim=-1)
+                    yield pixels.float().div_(255) if pixels.dtype == torch.uint8 else pixels
                 else:
                     pixels = np.concatenate((np.asarray(color), np.asarray(material)), axis=-1)
                     yield torch.from_numpy(pixels).to(self.render.device, torch.float32).div_(255)

@@ -147,7 +147,7 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
             self.unet = UNet2p5DConditionModel(self.unet, None, self.scheduler).eval()
 
     @torch.no_grad()
-    def encode_images(self, images):
+    def encode_images(self, images, generator=None):
 
         """Encodes multiview image batches into latent space.
         
@@ -164,7 +164,7 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
         dtype = next(self.vae.parameters()).dtype
         images = (images - 0.5) * 2.0
         posterior = self.vae.encode(images.to(dtype)).latent_dist
-        latents = posterior.sample() * self.vae.config.scaling_factor
+        latents = posterior.sample(generator=generator) * self.vae.config.scaling_factor
 
         latents = rearrange(latents, "(b n) c h w -> b n c h w", b=B)
         return latents
@@ -208,6 +208,7 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
             List[PIL.Image]: Generated multiview PBR textures
         """
 
+        vae_generator = cached_condition.pop("vae_generator", None)
         self.prepare()
         if images is None:
             raise ValueError("Inputting embeddings not supported for this pipeline. Please pass an image.")
@@ -229,7 +230,7 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
         assert num_images_per_prompt == 1
 
         if self.unet.use_ra:
-            ref_latents = self.encode_images(images_vae)
+            ref_latents = self.encode_images(images_vae, vae_generator)
             cached_condition["ref_latents"] = ref_latents
 
         def convert_pil_list_to_tensor(images):
@@ -242,7 +243,7 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
                     if img.shape[2] > 3:
                         alpha = img[:, :, 3:]
                         img = img[:, :, :3] * alpha + bg_c * (1 - alpha)
-                    img = torch.from_numpy(img).permute(2, 0, 1).unsqueeze(0).contiguous().half().to("cuda")
+                    img = torch.from_numpy(img).permute(2, 0, 1).unsqueeze(0).contiguous().to(self.vae.device, self.vae.dtype)
                     view_imgs.append(img)
                 view_imgs = torch.cat(view_imgs, dim=0)
                 images_tensor.append(view_imgs.unsqueeze(0))
@@ -254,7 +255,7 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
             if isinstance(cached_condition["images_normal"], List):
                 cached_condition["images_normal"] = convert_pil_list_to_tensor(cached_condition["images_normal"])
 
-            cached_condition["embeds_normal"] = self.encode_images(cached_condition["images_normal"])
+            cached_condition["embeds_normal"] = self.encode_images(cached_condition["images_normal"], vae_generator)
 
         if "images_position" in cached_condition:
 
@@ -262,7 +263,7 @@ class HunyuanPaintPipeline(StableDiffusionPipeline):
                 cached_condition["images_position"] = convert_pil_list_to_tensor(cached_condition["images_position"])
 
             cached_condition["position_maps"] = cached_condition["images_position"]
-            cached_condition["embeds_position"] = self.encode_images(cached_condition["images_position"])
+            cached_condition["embeds_position"] = self.encode_images(cached_condition["images_position"], vae_generator)
 
         if self.unet.use_learned_text_clip:
 

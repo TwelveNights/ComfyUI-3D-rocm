@@ -94,3 +94,20 @@ class PaintingTests(unittest.TestCase):
                 np.testing.assert_array_equal(out["faces"][0], mesh.faces)
                 np.testing.assert_array_equal(out["vertices"][0], mesh.vertices)
                 del out
+
+
+class TileTests(unittest.TestCase):
+    def test_halo_and_edge_tiles(self):
+        from vendor.hy3dpaint.utils.image_super_utils import upscale_tiles
+        from torch.nn import functional as F
+
+        def model(data):
+            return F.interpolate(F.avg_pool2d(data, 3, 1, 1), scale_factor=4, mode="nearest")
+
+        x = torch.linspace(0, 1, 21 * 19 * 3).reshape(1, 3, 21, 19)
+        check = Mock()
+        torch.testing.assert_close(upscale_tiles(model, x, 8, check, pad=1), model(x))
+        self.assertEqual(check.call_count, 9)
+        check.side_effect = InterruptedError
+        with self.assertRaises(InterruptedError):
+            upscale_tiles(model, x, 8, check)

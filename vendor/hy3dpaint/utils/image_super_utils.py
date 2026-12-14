@@ -14,7 +14,7 @@
 
 import numpy as np
 import torch
-from PIL import Image
+
 
 
 class imageSuperNet:
@@ -25,13 +25,32 @@ class imageSuperNet:
     def __init__(self, config) -> None:
         from spandrel import ModelLoader
 
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.model = ModelLoader().load_from_file(config.realesrgan_ckpt_path).model.eval().half().to(self.device)
+        self.device = torch.device(config.device)
+        self.model = ModelLoader().load_from_file(config.realesrgan_ckpt_path).model.eval().half()
 
     @torch.no_grad()
-    def __call__(self, image):
+    def __call__(self, image, tile_size=0, check=lambda: None):
         img = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
         x = torch.from_numpy(np.ascontiguousarray(img[:, :, ::-1].transpose(2, 0, 1)))[None]
-        out = self.model(x.to(self.device).half()).float().clamp_(0, 1)[0].cpu().numpy()
-        out = out[::-1].transpose(1, 2, 0)
-        return Image.fromarray((out * 255.0).round().astype(np.uint8))
+        out = upscale_tiles(self.model, x.to(self.device, torch.float16), tile_size, check)
+        # Preserve release rounding. Keep pixels on the GPU through projection.
+        return out[0].permute(1, 2, 0).flip(-1).float().clamp_(0, 1).mul_(255).round_().byte()
+
+
+def upscale_tiles(model, image, tile_size, check, pad=32):
+    """Crop a context halo from each x4 prediction. No padding at the true image edges."""
+    h, w = image.shape[-2:]
+    if not tile_size or tile_size >= max(h, w):
+        return model(image)
+    result = image.new_empty((*image.shape[:-2], 4*h, 4*w))
+    for y in range(0, h, tile_size):
+        for x in range(0, w, tile_size):
+            check()
+            top, left = max(y-pad, 0), max(x-pad, 0)
+            end_y, end_x = min(y+tile_size, h), min(x+tile_size, w)
+            patch = model(image[..., top:end_y+pad, left:end_x+pad])
+            result[..., 4*y:4*end_y, 4*x:4*end_x] = patch[
+                ..., 4*(y-top):4*(end_y-top), 4*(x-left):4*(end_x-left)
+            ]
+            del patch
+    return result

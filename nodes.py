@@ -296,12 +296,23 @@ def _paint_pipeline(settings):
     return _cache[key]
 
 
-def _paint_to(pipe, device):
-    """Moves the painter's diffusion model and DINOv2 between the GPU and CPU memory (RealESRGAN is small)."""
+def _offload_painter(pipe):
     mv = pipe.models["multiview_model"]
-    mv.pipeline.to(device)
+    offload(mv.pipeline)
     if hasattr(mv, "dino_v2"):
-        mv.dino_v2.to(device)
+        mv.dino_v2.to("cpu")
+    pipe.models["super_model"].model.to("cpu")
+
+
+def _pack_painted(items):
+    if len(items) == 1:
+        return Types.MESH(**items[0])
+    from comfy_extras.nodes_save_3d import pack_variable_mesh_batch
+
+    return pack_variable_mesh_batch(
+        [item["vertices"][0] for item in items], [item["faces"][0] for item in items],
+        uvs=[item["uvs"][0] for item in items], texture=torch.cat([item["texture"] for item in items]),
+        metallic_roughness=torch.cat([item["metallic_roughness"] for item in items]))
 
 
 class Hunyuan3DPaint(IO.ComfyNode):
@@ -322,36 +333,53 @@ class Hunyuan3DPaint(IO.ComfyNode):
                 IO.Combo.Input("attention", options=ATTENTION, default="auto", tooltip=ATTENTION_TOOLTIP),
                 IO.Boolean.Input("keep_loaded", default=False, tooltip="Keep the painter on the GPU between runs "
                                  "(otherwise it waits in CPU memory)"),
+                IO.Int.Input("seed", optional=True, default=0, min=0, max=0xFFFFFFFF),
+                IO.Boolean.Input("staged", optional=True, default=False,
+                    tooltip="Offload DINO before diffusion and diffusion before upscaling. Overrides keep_loaded."),
+                IO.Int.Input("tile_size", optional=True, default=0, min=0, max=768, step=64,
+                    tooltip="RealESRGAN tile width. Zero runs the whole view. Try 256 on smaller cards."),
             ],
             outputs=[IO.Mesh.Output()],
         )
 
     @classmethod
-    def execute(cls, paint, mesh, image, attention="auto", keep_loaded=False, mask=None):
+    def execute(cls, paint, mesh, image, attention="auto", keep_loaded=False, mask=None, seed=0,
+                staged=False, tile_size=0):
         import trimesh
 
-        if mesh.vertices.shape[0] > 1:
-            raise ValueError("painting a batch of meshes is not supported: connect one mesh at a time")
-        reserve(11)
+        count = mesh.vertices.shape[0]
+        if not count or not len(image) or (count > 1 and len(image) not in (1, count)):
+            raise ValueError("Supply one reference image or one per mesh")
+        reserve(9 if staged else 11)
+        progress = ProgressBar(19 * count)  # 15 UniPC steps plus render, enhance, bake and inpaint
         pipe = None
+        items = []
+        success = False
         try:
-            with backends(attention):
+            with backends(attention), torch.random.fork_rng(devices=[]):
                 t0 = time.perf_counter()
                 pipe = _paint_pipeline(paint)
-                _paint_to(pipe, mm.get_torch_device())
-                t1 = time.perf_counter()
-                v, f = next(mesh_items(mesh))
-                img, alpha = foreground(image[0], mask[0] if mask is not None else None)
-                rgba = torch.cat([img, alpha[..., None]], -1)
-                ref = Image.fromarray((rgba.cpu().numpy() * 255).round().astype(np.uint8), "RGBA")
-                out, color, material = pipe(trimesh.Trimesh(v, f), ref, target_faces=paint.get("target_faces", 40000))
-                result = Types.MESH(**pbr_tensors(out, color, material, paint.get("downsample", False)))
-                log.info("Hunyuan3D-2.1 Paint: load %.1f s, paint %.1f s", t1 - t0, time.perf_counter() - t1)
+                if staged:
+                    _offload_painter(pipe)
+                for index, (vertices, faces) in enumerate(mesh_items(mesh)):
+                    check()
+                    img, alpha = foreground(image[min(index, len(image)-1)], batch_mask(mask, index))
+                    rgba = torch.cat([img, alpha[..., None]], -1)
+                    ref = Image.fromarray(rgba.mul(255).round().byte().cpu().numpy())
+                    out, color, material = pipe(trimesh.Trimesh(vertices, faces), ref,
+                        target_faces=paint.get("target_faces", 40000), check=check, seed=seed+index,
+                        staged=staged, tile_size=tile_size, callback=step_callback(progress),
+                        advance=lambda: progress.update(1))
+                    items.append(pbr_tensors(out, color, material, paint.get("downsample", False)))
+                    del out, color, material
+                    progress.update(1)
+                log.info("Hunyuan3D-2.1 Paint: %d mesh(es) in %.1f s", count, time.perf_counter() - t0)
+                success = True
         finally:
-            if pipe is not None and not keep_loaded:
-                _paint_to(pipe, "cpu")
+            if pipe is not None and (staged or not keep_loaded or not success):
+                _offload_painter(pipe)
                 mm.soft_empty_cache()
-        return IO.NodeOutput(result)
+        return IO.NodeOutput(_pack_painted(items))
 
 
 NODES = [TripoSGScribbleLoader, TripoSGScribbleToMesh, TripoSGLoader, TripoSGImageToMesh, Hunyuan3DPaintLoader, Hunyuan3DPaint]

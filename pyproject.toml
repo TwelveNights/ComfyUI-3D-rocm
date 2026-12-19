@@ -6,6 +6,11 @@ readme = "README.md"
 license = "Apache-2.0 AND MIT AND LicenseRef-Tencent-Hunyuan-3D-2.1-Community"
 license-files = ["LICENSE", "vendor/triposg_pkg/LICENSE", "vendor/triposr/LICENSE", "vendor/step1x/LICENSE", "vendor/hy3dpaint/LICENSE", "vendor/hy3dpaint/Notice.txt"]
 requires-python = ">=3.10"
+classifiers = [
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: Microsoft :: Windows",
+  "Environment :: GPU :: AMD ROCm",
+]
 # Same as requirements.txt. None of them depends on a specific torch, so pip keeps the installed (ROCm) PyTorch.
 dependencies = [
   "diffusers>=0.32",
@@ -24,7 +29,10 @@ dependencies = [
 ]
 
 [project.urls]
+Homepage = "https://github.com/TwelveNights/ComfyUI-3D-rocm"
+Documentation = "https://github.com/TwelveNights/ComfyUI-3D-rocm/blob/main/docs/models.md"
 Repository = "https://github.com/TwelveNights/ComfyUI-3D-rocm"
+Issues = "https://github.com/TwelveNights/ComfyUI-3D-rocm/issues"
 
 [tool.ruff]
 line-length = 120

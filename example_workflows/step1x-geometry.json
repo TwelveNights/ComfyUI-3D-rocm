@@ -1,8 +1,8 @@
 {
  "id": "96daf36e-c6c5-5da7-9d6b-9d6bddffb760",
  "revision": 0,
- "last_node_id": 4,
- "last_link_id": 4,
+ "last_node_id": 7,
+ "last_link_id": 6,
  "nodes": [
   {
    "id": 1,
@@ -56,16 +56,15 @@
      "type": "IMAGE",
      "slot_index": 0,
      "links": [
-      2
+      2,
+      6
      ]
     },
     {
      "name": "MASK",
      "type": "MASK",
      "slot_index": 1,
-     "links": [
-      3
-     ]
+     "links": []
     }
    ],
    "properties": {
@@ -161,6 +160,111 @@
     "3d/step1x-geometry",
     ""
    ]
+  },
+  {
+   "id": 5,
+   "type": "LoadBackgroundRemovalModel",
+   "pos": [
+    40,
+    680
+   ],
+   "size": [
+    305,
+    82
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "bg_model",
+     "type": "BACKGROUND_REMOVAL",
+     "slot_index": 0,
+     "links": [
+      5
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadBackgroundRemovalModel",
+    "cnr_id": "comfy-core",
+    "models": [
+     {
+      "name": "birefnet.safetensors",
+      "directory": "background_removal",
+      "url": "https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors"
+     }
+    ]
+   },
+   "widgets_values": [
+    "birefnet.safetensors"
+   ]
+  },
+  {
+   "id": 6,
+   "type": "RemoveBackground",
+   "pos": [
+    400,
+    680
+   ],
+   "size": [
+    305,
+    130
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "bg_removal_model",
+     "type": "BACKGROUND_REMOVAL",
+     "link": 5
+    },
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mask",
+     "type": "MASK",
+     "slot_index": 0,
+     "links": [
+      3
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "RemoveBackground",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    1024
+   ]
+  },
+  {
+   "id": 7,
+   "type": "MarkdownNote",
+   "pos": [
+    760,
+    680
+   ],
+   "size": [
+    340,
+    260
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [],
+   "properties": {},
+   "widgets_values": [
+    "# step1x-geometry, masked\n\nFix: the shipped `step1x-geometry` example: it wires LoadImage's alpha MASK into `Step1XImageToMeshROCm`, so a **non-transparent** photo gives a full-frame mask (background treated as foreground \u2014 slab / texture bleed).\n\nThis version runs **BiRefNet** (RemoveBackground) on the input and feeds that foreground mask instead. Any ordinary photo/render works \u2014 no transparent PNG needed.\n\nRequires `birefnet.safetensors` in `models/background_removal` (444 MB), same as the triposg-paint / trellis2 / pixal3d examples."
+   ]
   }
  ],
  "links": [
@@ -182,8 +286,8 @@
   ],
   [
    3,
-   2,
-   1,
+   6,
+   0,
    3,
    2,
    "MASK"
@@ -195,6 +299,22 @@
    4,
    0,
    "MESH"
+  ],
+  [
+   5,
+   5,
+   0,
+   6,
+   0,
+   "BACKGROUND_REMOVAL"
+  ],
+  [
+   6,
+   2,
+   0,
+   6,
+   1,
+   "IMAGE"
   ]
  ],
  "groups": [],

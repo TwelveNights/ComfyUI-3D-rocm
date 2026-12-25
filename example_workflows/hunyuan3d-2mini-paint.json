@@ -1,8 +1,8 @@
 {
  "id": "023ae0b5-a696-5f74-8013-c3dff1efcaf3",
  "revision": 0,
- "last_node_id": 12,
- "last_link_id": 16,
+ "last_node_id": 15,
+ "last_link_id": 18,
  "nodes": [
   {
    "id": 1,
@@ -121,16 +121,15 @@
      "slot_index": 0,
      "links": [
       3,
-      14
+      14,
+      18
      ]
     },
     {
      "name": "MASK",
      "type": "MASK",
      "slot_index": 1,
-     "links": [
-      15
-     ]
+     "links": []
     }
    ],
    "properties": {
@@ -536,6 +535,111 @@
     "3d/hunyuan3d-2mini-paint",
     ""
    ]
+  },
+  {
+   "id": 13,
+   "type": "LoadBackgroundRemovalModel",
+   "pos": [
+    40,
+    695
+   ],
+   "size": [
+    305,
+    82
+   ],
+   "flags": {},
+   "order": 12,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "bg_model",
+     "type": "BACKGROUND_REMOVAL",
+     "slot_index": 0,
+     "links": [
+      17
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadBackgroundRemovalModel",
+    "cnr_id": "comfy-core",
+    "models": [
+     {
+      "name": "birefnet.safetensors",
+      "directory": "background_removal",
+      "url": "https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors"
+     }
+    ]
+   },
+   "widgets_values": [
+    "birefnet.safetensors"
+   ]
+  },
+  {
+   "id": 14,
+   "type": "RemoveBackground",
+   "pos": [
+    400,
+    695
+   ],
+   "size": [
+    305,
+    130
+   ],
+   "flags": {},
+   "order": 13,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "bg_removal_model",
+     "type": "BACKGROUND_REMOVAL",
+     "link": 17
+    },
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 18
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mask",
+     "type": "MASK",
+     "slot_index": 0,
+     "links": [
+      15
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "RemoveBackground",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    1024
+   ]
+  },
+  {
+   "id": 15,
+   "type": "MarkdownNote",
+   "pos": [
+    760,
+    695
+   ],
+   "size": [
+    340,
+    260
+   ],
+   "flags": {},
+   "order": 14,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [],
+   "properties": {},
+   "widgets_values": [
+    "# hunyuan3d-2mini-paint, masked\n\nFix: the shipped `hunyuan3d-2mini-paint` example: it wires LoadImage's alpha MASK into `Hunyuan3DPaintROCm`, so a **non-transparent** photo gives a full-frame mask (background treated as foreground \u2014 slab / texture bleed).\n\nThis version runs **BiRefNet** (RemoveBackground) on the input and feeds that foreground mask instead. Any ordinary photo/render works \u2014 no transparent PNG needed.\n\nRequires `birefnet.safetensors` in `models/background_removal` (444 MB), same as the triposg-paint / trellis2 / pixal3d examples."
+   ]
   }
  ],
  "links": [
@@ -653,8 +757,8 @@
   ],
   [
    15,
-   3,
-   1,
+   14,
+   0,
    11,
    3,
    "MASK"
@@ -666,6 +770,22 @@
    12,
    0,
    "MESH"
+  ],
+  [
+   17,
+   13,
+   0,
+   14,
+   0,
+   "BACKGROUND_REMOVAL"
+  ],
+  [
+   18,
+   3,
+   0,
+   14,
+   1,
+   "IMAGE"
   ]
  ],
  "groups": [],

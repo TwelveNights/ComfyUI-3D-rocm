@@ -1,8 +1,8 @@
 {
- "id": "bda40f35-f30a-5b11-b149-0313fdb41f8c",
+ "id": "f63253ca-7ebf-4920-86c3-da9707ebd208",
  "revision": 0,
- "last_node_id": 4,
- "last_link_id": 4,
+ "last_node_id": 7,
+ "last_link_id": 7,
  "nodes": [
   {
    "id": 1,
@@ -56,16 +56,15 @@
      "type": "IMAGE",
      "slot_index": 0,
      "links": [
-      2
+      2,
+      5
      ]
     },
     {
      "name": "MASK",
      "type": "MASK",
      "slot_index": 1,
-     "links": [
-      3
-     ]
+     "links": []
     }
    ],
    "properties": {
@@ -79,10 +78,94 @@
    "title": "Input \u2022 robot"
   },
   {
+   "id": 5,
+   "type": "LoadBackgroundRemovalModel",
+   "pos": [
+    40,
+    660
+   ],
+   "size": [
+    305,
+    82
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "bg_model",
+     "type": "BACKGROUND_REMOVAL",
+     "slot_index": 0,
+     "links": [
+      7
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadBackgroundRemovalModel",
+    "cnr_id": "comfy-core",
+    "models": [
+     {
+      "name": "birefnet.safetensors",
+      "directory": "background_removal",
+      "url": "https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors"
+     }
+    ]
+   },
+   "widgets_values": [
+    "birefnet.safetensors"
+   ]
+  },
+  {
+   "id": 6,
+   "type": "RemoveBackground",
+   "pos": [
+    395,
+    450
+   ],
+   "size": [
+    305,
+    130
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "bg_removal_model",
+     "type": "BACKGROUND_REMOVAL",
+     "link": 7
+    },
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 5
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mask",
+     "type": "MASK",
+     "slot_index": 0,
+     "links": [
+      6
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "RemoveBackground",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    1024
+   ]
+  },
+  {
    "id": 3,
    "type": "TripoSRImageToMeshROCm",
    "pos": [
-    395,
+    760,
     200
    ],
    "size": [
@@ -106,7 +189,7 @@
     {
      "name": "mask",
      "type": "MASK",
-     "link": 3
+     "link": 6
     }
    ],
    "outputs": [
@@ -133,7 +216,7 @@
    "id": 4,
    "type": "SaveGLB",
    "pos": [
-    750,
+    1115,
     145
    ],
    "size": [
@@ -159,6 +242,27 @@
     "3d/triposr-light",
     ""
    ]
+  },
+  {
+   "id": 7,
+   "type": "MarkdownNote",
+   "pos": [
+    395,
+    60
+   ],
+   "size": [
+    305,
+    300
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [],
+   "properties": {},
+   "widgets_values": [
+    "# TripoSR-light, masked\n\nFix: the shipped `triposr-light` example: it wires LoadImage's alpha MASK into TripoSR, so a **non-transparent** photo gives a full-frame mask and the mesh comes out as a background slab.\n\nThis version runs **BiRefNet** (RemoveBackground) on the input and feeds that foreground mask to TripoSR instead. Any ordinary photo/render works \u2014 no transparent PNG needed.\n\nRequires `birefnet.safetensors` in `models/background_removal` (444 MB), same as the triposg-paint / trellis2 / pixal3d examples."
+   ]
   }
  ],
  "links": [
@@ -179,20 +283,36 @@
    "IMAGE"
   ],
   [
-   3,
-   2,
-   1,
-   3,
-   2,
-   "MASK"
-  ],
-  [
    4,
    3,
    0,
    4,
    0,
    "MESH"
+  ],
+  [
+   5,
+   2,
+   0,
+   6,
+   1,
+   "IMAGE"
+  ],
+  [
+   6,
+   6,
+   0,
+   3,
+   2,
+   "MASK"
+  ],
+  [
+   7,
+   5,
+   0,
+   6,
+   0,
+   "BACKGROUND_REMOVAL"
   ]
  ],
  "groups": [],
